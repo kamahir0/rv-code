@@ -1,0 +1,206 @@
+:root {
+  /* Typography */
+  --dc-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans JP', 'Hiragino Sans',
+    sans-serif;
+  --dc-font-mono: 'Cascadia Code', 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, monospace;
+
+  /* Default Dark+ workbench tokens (hydrated dynamically by useTheme) */
+  --vsc-editor-bg: #1e1e1e;
+  --vsc-editor-fg: #d4d4d4;
+  --vsc-line-number-fg: #858585;
+  --vsc-line-number-active-fg: #c6c6c6;
+  --vsc-line-highlight-bg: #2a2d2e;
+  --vsc-selection-bg: #264f78;
+  --vsc-inactive-selection-bg: #3a3d41;
+  --vsc-indent-guide: #404040;
+  --vsc-gutter-bg: #1e1e1e;
+  --vsc-widget-bg: #252526;
+  --vsc-widget-border: #454545;
+  --vsc-sidebar-bg: #252526;
+  --vsc-sidebar-fg: #cccccc;
+  --vsc-sidebar-border: #2b2b2b;
+  --vsc-sidebar-title-fg: #bbbbbb;
+  --vsc-sidebar-section-bg: #383838;
+  --vsc-sidebar-section-fg: #cccccc;
+  --vsc-activitybar-bg: #333333;
+  --vsc-activitybar-fg: #ffffff;
+  --vsc-activitybar-inactive-fg: #9e9e9e;
+  --vsc-activitybar-border: #2b2b2b;
+  --vsc-activitybar-active-border: #ffffff;
+  --vsc-badge-accent-bg: #007acc;
+  --vsc-badge-accent-fg: #ffffff;
+  --vsc-titlebar-bg: #3c3c3c;
+  --vsc-titlebar-fg: #cccccc;
+  --vsc-titlebar-border: #2b2b2b;
+  --vsc-statusbar-bg: #007acc;
+  --vsc-statusbar-fg: #ffffff;
+  --vsc-statusbar-border: transparent;
+  --vsc-tab-active-bg: #1e1e1e;
+  --vsc-tab-active-fg: #ffffff;
+  --vsc-tab-active-border-top: #007acc;
+  --vsc-tab-inactive-bg: #2d2d2d;
+  --vsc-tab-inactive-fg: #969696;
+  --vsc-tab-border: #252526;
+  --vsc-tabs-bg: #252526;
+  --vsc-tabs-border: #2b2b2b;
+  --vsc-panel-bg: #1e1e1e;
+  --vsc-panel-border: #3c3c3c;
+  --vsc-input-bg: #3c3c3c;
+  --vsc-input-fg: #cccccc;
+  --vsc-input-border: #3c3c3c;
+  --vsc-input-placeholder: #989898;
+  --vsc-focus-border: #007fd4;
+  --vsc-btn-bg: #0e639c;
+  --vsc-btn-fg: #ffffff;
+  --vsc-btn-hover-bg: #1177bb;
+  --vsc-btn-secondary-bg: #3a3d41;
+  --vsc-btn-secondary-fg: #ffffff;
+  --vsc-list-hover-bg: #2a2d2e;
+  --vsc-list-active-bg: #04395e;
+  --vsc-list-active-fg: #ffffff;
+  --vsc-list-inactive-bg: #37373d;
+  --vsc-badge-bg: #4d4d4d;
+  --vsc-badge-fg: #ffffff;
+  --vsc-description-fg: #9d9d9d;
+  --vsc-error-fg: #f48771;
+  --vsc-warning-fg: #cca700;
+  --vsc-info-fg: #3794ff;
+  --vsc-git-added: #81b88b;
+  --vsc-git-modified: #e2c08d;
+  --vsc-git-deleted: #c74e39;
+  --vsc-git-renamed: #73c991;
+  --vsc-diff-ins-line: rgba(155, 185, 85, 0.16);
+  --vsc-diff-del-line: rgba(255, 0, 0, 0.16);
+  --vsc-diff-ins-word: rgba(155, 185, 85, 0.4);
+  --vsc-diff-del-word: rgba(255, 80, 80, 0.38);
+  --vsc-diff-diagonal: rgba(204, 204, 204, 0.08);
+  --vsc-scrollbar: rgba(121, 121, 121, 0.4);
+  --vsc-scrollbar-hover: rgba(100, 100, 100, 0.7);
+  --vsc-menu-bg: #252526;
+  --vsc-menu-fg: #cccccc;
+  --vsc-menu-border: #454545;
+  --vsc-quick-bg: #252526;
+  --vsc-quick-fg: #cccccc;
+  --vsc-quick-focus-bg: #04395e;
+
+  /* Editor preferences (updated from user settings) */
+  --dc-code-font-size: 13px;
+  --dc-code-line-height: 1.55;
+  --dc-tab-size: 2;
+
+  /* Layout metrics */
+  --dc-titlebar-h: 40px;
+  --dc-activitybar-w: 46px;
+  --dc-sidebar-w: 284px;
+  --dc-statusbar-h: 26px;
+  --dc-bottomnav-h: 56px;
+
+  /* Motion (emil-design-eng) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--vsc-editor-bg);
+  color: var(--vsc-editor-fg);
+  font-family: var(--dc-font-ui);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--vsc-selection-bg);
+  color: var(--vsc-editor-fg);
+}
+
+/* Custom VS Code themed scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--vsc-scrollbar) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vsc-scrollbar);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--vsc-scrollbar-hover);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+  transition: transform 140ms var(--ease-out), background-color 120ms ease, color 120ms ease,
+    border-color 120ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--vsc-focus-border);
+  outline-offset: -1px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 1px solid var(--vsc-focus-border);
+  outline-offset: -1px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

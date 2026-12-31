@@ -1,0 +1,63 @@
+# DiffCode — DESIGN.md
+
+## 1. タスク中心 UX 設計
+
+- **想定ユーザー**: AI コーディングエージェント（Claude Code / Codex / Antigravity など）が生成した PR を日常的にレビューする開発者。VS Code のキーボード操作・配色・差分 UI に習熟している。
+- **利用シーン**: 通勤中・外出先・カフェなどで **Xiaomi Pad 7（11.2 インチ 3:2、横向き 1067–1504 CSS px / 縦向き 700–1023 CSS px）** を主端末として使用。機種変後も一般 Android タブレット・スマホでそのまま利用。
+- **主要タスク**:
+  1. PR をすぐ開いて変更全体のリスク（テスト削除・型回避・大規模差分・生成物ノイズ）を把握する。
+  2. PC の VS Code と同じ見慣れた配色（既定 `Dark+`）と Side-by-Side / Unified 差分で素早く精読する。
+  3. ファイルごとに `Viewed` を付けて進め、気づいた行にインラインコメントを下書きして一括送信する。
+- **情報優先順位**:
+  1. Primary: コード差分本体（エディタ領域が常に主役）
+  2. Secondary: 変更ファイル一覧・Viewed 進捗・AI リスクバッジ
+  3. Tertiary: PR 概要・CI チェック・コミット・設定・テーマ選択（モーダル/サイドバーに集約）
+- **画面モード（Impeccable）**: **Operate + Read**（装飾を抑え、精読精度・スキャン性・ネイティブな馴染みやすさを優先）
+
+## 2. デザインシステム（VS Code ワークベンチ基準）
+
+- **配色ソース**: 固定色ではなく、選択中の VS Code テーマ（76 種 + カスタム JSONC）から生成した `--vsc-*` CSS カスタムプロパティを全 UI に適用。
+- **既定 `Dark+` ワークベンチ**:
+  - Editor: `#1E1E1E` / Foreground: `#D4D4D4`
+  - Sidebar: `#252526` / Activity Bar: `#333333`
+  - Title Bar: `#3C3C3C` / Status Bar: `#007ACC`
+  - Diff Inserted: `rgba(155, 185, 85, 0.20)` (line) / `rgba(155, 185, 85, 0.40)` (inline word)
+  - Diff Removed: `rgba(255, 0, 0, 0.20)` (line) / `rgba(255, 0, 0, 0.40)` (inline word)
+- **タイポグラフィ**:
+  - UI: `-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif`
+  - Code: `"Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace`
+  - `font-variant-numeric: tabular-nums` を行番号・`+add/-del` 統計・進捗カウンタに適用
+- **スペーシング / タッチ基準**:
+  - 主要ボタン・ファイル行・モバイルナビ・CommuteNavBar は `>= 44px` タップ領域を確保
+  - `env(safe-area-inset-*)` で Android のジェスチャーバー・画面端を回避
+- **モーション（`emil-design-eng`）**:
+  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`、`--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`
+  - 押下フィードバック `transform: scale(0.97)`（140ms）
+  - ホバーは `@media (hover: hover) and (pointer: fine)` に限定（タッチ端末の残留ホバー防止）
+  - キーボード操作の切替は無アニメーション、`prefers-reduced-motion: reduce` 準拠
+
+## 3. レスポンシブ構成
+
+| ブレークポイント | 対象例 | ナビゲーション | サイドバー | 既定差分モード |
+| --- | --- | --- | --- | --- |
+| `>= 1024px` (`desktop`) | Xiaomi Pad 7 横向き・PC | 左 46px Activity Bar + 下 26px Status Bar | 固定 284px（開閉可） | Side-by-Side |
+| `700px–1023px` (`tablet-portrait`) | Xiaomi Pad 7 縦向き | 左 44px Activity Bar + 下 26px Status Bar | スライドドロワー | Unified |
+| `< 700px` (`phone`) | Android スマホ | 上 48px Top Bar + 下 56px Bottom Nav | スライドドロワー | Unified（Wrap 推奨） |
+
+## 4. 状態マトリクス
+
+| 状態 | 振る舞い |
+| --- | --- |
+| **Loading** | レイアウトシフトを抑えたスケルトン行表示 |
+| **Empty** | 理由と次の行動 CTA（例: PR がない時のデモ PR / URL 指定導線、フィルタ結果 0 件時の「フィルタ解除」） |
+| **Error** | 401/レート制限/オフライン等を平易に説明し、入力・下書きを保持したまま再試行導線を提示 |
+| **Offline** | ステータスバーにオフラインバッジを表示し、キャッシュ済み PR をそのまま閲覧可能 |
+| **Overflow / Special** | 長いファイルパス・長文行（横スクロール or Word Wrap）・バイナリ・パッチなし・巨大ファイル（遅延描画案内） |
+| **Focus / Selected** | `--vsc-focusBorder` の 1px〜2px フォーカスリングを維持、キーボード Tab/Enter/Esc 完結 |
+
+## 5. アクセシビリティ（WCAG 2.2 AA）
+
+- 色だけでなく文字/アイコン（`A`/`M`/`D`/`R`、リスクアイコン＋ラベル、チェックマーク）で状態を伝達
+- アイコンのみボタンには `aria-label` を付与
+- テーマごとのコントラストは VS Code 本家基準に準拠し、外部テーマの導出配色では明度差で 4.5:1 以上を確保
+- テキスト選択・スクロールバー・フォーカスリング・タブ数値も `--vsc-*` から統一

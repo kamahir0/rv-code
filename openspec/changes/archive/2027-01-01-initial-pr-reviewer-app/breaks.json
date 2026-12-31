@@ -1,0 +1,65 @@
+[
+  {
+    "file": "src/lib/diffParser.ts",
+    "from": "if (line.newIndex !== undefined) newLines[line.newIndex] = line.content;",
+    "to": "if (line.newIndex !== undefined && line.kind === 'add') newLines[line.newIndex] = line.content;",
+    "test": "preserves multiline syntax state across diff lines",
+    "confirmed": "8a026313db11"
+  },
+  {
+    "file": "src/lib/diffParser.ts",
+    "from": "kind: 'spacer',\n            content: '',\n            lineNumber: null,\n            sourceIndex: null,\n          },\n          right: {\n            kind: 'add',",
+    "to": "kind: 'del',\n            content: '',\n            lineNumber: null,\n            sourceIndex: null,\n          },\n          right: {\n            kind: 'add',",
+    "test": "aligns side by side rows with spacers for unmatched lines",
+    "confirmed": "bd80efa4e782"
+  },
+  {
+    "file": "src/lib/workbenchColors.ts",
+    "from": "'sideBar.background': '#252526',",
+    "to": "'sideBar.background': '#1e1e1e',",
+    "test": "resolves authentic dark plus workbench chrome colors",
+    "confirmed": "71e1d2c0851f"
+  },
+  {
+    "file": "src/lib/storage.ts",
+    "from": "return `${owner}/${repo}#${number}@${headSha}`;",
+    "to": "return `${owner}/${repo}#${number}`;",
+    "test": "scopes viewed state strictly by head sha",
+    "confirmed": "19a785abb90b"
+  },
+  {
+    "file": "src/lib/storage.ts",
+    "from": "clearAuthSession();\n  clearCachedPrs();",
+    "to": "clearAuthSession();",
+    "test": "clears session and cached prs on logout",
+    "confirmed": "bd24ae182edd"
+  },
+  {
+    "file": "src/lib/themeCatalog.ts",
+    "from": "if (inString) {\n      out += ch;\n      if (escaped) {\n        escaped = false;\n      } else if (ch === '\\\\') {\n        escaped = true;\n      } else if (ch === '\"') {\n        inString = false;\n      }\n      continue;\n    }",
+    "to": "if (false) { out += ch; }",
+    "test": "parses custom jsonc theme while preserving urls",
+    "confirmed": "e0a31df65ce6"
+  },
+  {
+    "file": "src/lib/aiRiskAnalyzer.ts",
+    "from": "if (GENERATED_PATTERNS.some((re) => re.test(filename))) return 'generated';",
+    "to": "if (false) return 'generated';",
+    "test": "classifies lockfiles and minified bundles as generated",
+    "confirmed": "f6113e4d54da"
+  },
+  {
+    "file": "src/lib/aiRiskAnalyzer.ts",
+    "from": "if (deletedTestLines > 0) {",
+    "to": "if (false) {",
+    "test": "detects test deletions and type bypass additions",
+    "confirmed": "b8535a18b08f"
+  },
+  {
+    "file": "server/oauth.mjs",
+    "from": "if (!returnedState || !expectedState || !safeEqual(returnedState, expectedState)) {",
+    "to": "if (false) {",
+    "test": "rejects oauth callback when state cookie mismatches",
+    "confirmed": "b33573dc7d6e"
+  }
+]

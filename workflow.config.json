@@ -7,7 +7,7 @@
   "breakTests": [
     {
       "tests": "\\.test\\.m?js$",
-      "run": "node --test --test-reporter=spec --test-name-pattern='^{test}$'",
+      "run": "node --test --test-reporter=spec --test-name-pattern='^{test}$' tests/*.test.mjs",
       "failed": "^✖ {test} "
     },
     {
@@ -17,7 +17,12 @@
     }
   ],
   "verify": [
-    ["npm run --silent test:workflow", "npm run --silent typecheck", "npm run --silent test"],
+    [
+      "npm run --silent test:workflow",
+      "node --test tests/*.test.mjs",
+      "npm run --silent typecheck",
+      "npm run --silent test"
+    ],
     "npm run --silent build"
   ]
 }
