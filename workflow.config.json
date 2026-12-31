@@ -1,0 +1,23 @@
+{
+  "sourceExtensions": [".js", ".mjs", ".ts", ".tsx", ".html", ".css", ".sh"],
+  "testPaths": ["(^|/)tests/", "\\.test\\.[a-z]+$"],
+  "testNamePatterns": ["\\b(?:test|it)\\(\\s*[\"'`]{name}[\"'`]"],
+  "ignore": ["node_modules", "dist", ".git", "coverage"],
+  "breakLinks": ["node_modules"],
+  "breakTests": [
+    {
+      "tests": "\\.test\\.m?js$",
+      "run": "node --test --test-reporter=spec --test-name-pattern='^{test}$'",
+      "failed": "^✖ {test} "
+    },
+    {
+      "tests": "\\.test\\.tsx?$",
+      "run": "npx vitest run --reporter=verbose -t '{test}'",
+      "failed": "(?:×|FAIL).*?{test}"
+    }
+  ],
+  "verify": [
+    ["npm run --silent test:workflow", "npm run --silent typecheck", "npm run --silent test"],
+    "npm run --silent build"
+  ]
+}
