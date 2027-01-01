@@ -19,12 +19,6 @@
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
-  .dc-shell {
-    position: relative;
-    inset: auto;
-    height: 100vh;
-  }
-
   .dc-shell::before {
     content: '';
     position: fixed;

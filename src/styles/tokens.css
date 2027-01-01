@@ -107,20 +107,13 @@
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --dc-viewport-h: 100vh;
     /* iOS 26/27 Liquid Glass の上部ブラー端（~64px）を下回る最小限の余白を確保。
        safe-area-inset-top が 0px の Android / デスクトップ PWA では 0px のまま。 */
     --dc-safe-top: min(
       calc(env(safe-area-inset-top, 0px) * 1.08),
       calc(env(safe-area-inset-top, 0px) + 6px)
     );
-    --dc-safe-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 16px));
-  }
-
-  html,
-  body,
-  #root {
-    height: 100vh;
+    --dc-safe-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 26px));
   }
 }
 
@@ -145,6 +138,8 @@ body,
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 ::selection {

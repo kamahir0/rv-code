@@ -49,6 +49,12 @@
   min-width: 0;
 }
 
+@media (pointer: coarse) {
+  .dc-diff-body-wrap {
+    padding-right: 8px;
+  }
+}
+
 .dc-diff-scroll {
   flex: 1;
   min-width: 0;
@@ -66,12 +72,12 @@
   min-width: 14px;
   height: calc(var(--dc-viewport-h) - var(--dc-titlebar-h) - var(--dc-safe-top) - var(--dc-tabbar-h) - var(--dc-commute-h));
   min-height: 180px;
-  background: color-mix(in srgb, var(--vsc-editor-fg) 4%, var(--vsc-editor-bg));
+  background: color-mix(in srgb, var(--vsc-editor-fg) 5%, transparent);
   border-left: 1px solid var(--vsc-sidebar-border);
   cursor: pointer;
   flex-shrink: 0;
   touch-action: none;
-  z-index: 12;
+  z-index: 2;
 }
 
 .dc-overview-ruler:focus-visible {
@@ -160,6 +166,8 @@
   font-size: var(--dc-code-font-size);
   line-height: var(--dc-code-line-height);
   tab-size: var(--dc-tab-size);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 .dc-diff-table.is-split {
