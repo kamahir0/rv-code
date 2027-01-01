@@ -65,7 +65,20 @@ npm start
 
 ## Xiaomi Pad 7 / Android へのインストール（PWA）
 
-### GitHub Pages で公開して使う（推奨・無料・サーバー管理ゼロ）
+### Vercel で公開してパスキー / 2段階認証（GitHub OAuth）を使う（推奨）
+
+1. [Vercel](https://vercel.com/) でこのリポジトリを Import して一度 Deploy し、発行された本番 URL（`https://<your-app>.vercel.app`）を確認します。
+2. GitHub の **Settings → Developer settings → OAuth Apps → New OAuth App** でアプリを作成します。
+   - **Homepage URL**: `https://<your-app>.vercel.app`
+   - **Authorization callback URL**: `https://<your-app>.vercel.app/api/auth/github/callback`
+   - **Enable Device Flow** にチェック（`GITHUB_CLIENT_ID` 設定時はデバイスコードログインボタンが表示されるため）
+3. Vercel の **Settings → Environment Variables** に以下を設定し、**Redeploy** します（以後は `main` へ push するたびに自動更新）。
+   - `GITHUB_CLIENT_ID`（必須）
+   - `GITHUB_CLIENT_SECRET`（必須）
+   - `SESSION_SECRET`（任意・未設定または空文字時は `GITHUB_CLIENT_SECRET` から暗号化鍵を導出）
+4. Xiaomi Pad 7 / Android の Chrome で本番 URL を開き、メニューから **「ホーム画面に追加」** → **「GitHub OAuth でログイン」** をタップすると、GitHub 本体のパスキー / 2 段階認証でログインできます。（※ Vercel の Preview URL では Callback URL 不一致のため OAuth Web Flow は本番 URL のみ対応）
+
+### GitHub Pages で公開して使う（PAT のみ・サーバーレス静的配信）
 
 1. このリポジトリを GitHub の **Public** リポジトリとして push します。
 2. GitHub の **Settings → Pages → Source** で **`GitHub Actions`** を選択します。

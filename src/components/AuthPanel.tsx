@@ -133,14 +133,19 @@ export function AuthPanel({
           </p>
 
           {serverConfig.oauthWebEnabled && (
-            <a
-              href="/api/auth/github/login"
-              className="dc-btn-primary"
-              style={{ textDecoration: 'none', minHeight: 40 }}
-            >
-              <IconPullRequest size={15} />
-              <span>GitHub OAuth でログイン</span>
-            </a>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <a
+                href="/api/auth/github/login"
+                className="dc-btn-primary"
+                style={{ textDecoration: 'none', minHeight: 40 }}
+              >
+                <IconPullRequest size={15} />
+                <span>GitHub OAuth でログイン</span>
+              </a>
+              <span style={{ fontSize: 11.5, color: 'var(--vsc-description-fg)' }}>
+                GitHub 本体のパスキー・2段階認証でそのままログインできます。
+              </span>
+            </div>
           )}
 
           {serverConfig.deviceFlowEnabled && !device && (

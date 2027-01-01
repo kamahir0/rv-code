@@ -180,7 +180,12 @@ export function App() {
       fetch('/api/auth/session')
         .then((res) => (res.ok ? res.json() : null))
         .then(async (data: { authenticated?: boolean; token?: string } | null) => {
-          if (cancelled || !data?.authenticated || !data.token) return;
+          if (cancelled) return;
+          if (!data?.authenticated || !data.token) {
+            setAuthError('OAuth セッションを取得できませんでした。環境変数設定または再ログインを確認してください。');
+            window.history.replaceState({}, '', window.location.pathname);
+            return;
+          }
           const user = await getCurrentUser(data.token);
           const next: AuthSession = {
             mode: 'oauth',
@@ -193,7 +198,9 @@ export function App() {
           window.history.replaceState({}, '', window.location.pathname);
         })
         .catch(() => {
-          // Ignore
+          if (!cancelled) {
+            setAuthError('OAuth セッションの読み込みに失敗しました。もう一度ログインをお試しください。');
+          }
         });
     }
 

@@ -1,0 +1,23 @@
+[
+  {
+    "file": "server/oauth.mjs",
+    "from": "if (typeof parsed.exp !== 'number' || parsed.exp <= nowMs) return null;",
+    "to": "if (false) return null;",
+    "test": "rejects tampered or expired encrypted session cookie",
+    "confirmed": "16f9afb037a9"
+  },
+  {
+    "file": "server/oauth.mjs",
+    "from": "if (typeof req.body === 'object') return req.body;",
+    "to": "if (false) return req.body;",
+    "test": "handles vercel rewritten auth route and preparsed body",
+    "confirmed": "6c434f3c25dd"
+  },
+  {
+    "file": "server/oauth.mjs",
+    "from": "const session = unsealSession(cookies[SESSION_COOKIE], sessionSecret, now());",
+    "to": "const session = null;",
+    "test": "restores oauth session across separate handler instances via encrypted cookie",
+    "confirmed": "2a7b5de9f1a2"
+  }
+]

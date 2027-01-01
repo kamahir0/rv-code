@@ -1,7 +1,9 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const STATE_COOKIE = 'dc_oauth_state';
 const SESSION_COOKIE = 'dc_gh_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 
 function parseCookies(cookieHeader = '') {
   const out = {};
@@ -36,6 +38,48 @@ function safeEqual(a, b) {
   return timingSafeEqual(bufA, bufB);
 }
 
+function deriveSessionKey(secret) {
+  return createHash('sha256').update(`diffcode-session-v1:${secret}`).digest();
+}
+
+export function sealSession(payload, secret) {
+  if (typeof secret !== 'string' || !secret.trim()) {
+    throw new Error('Session secret must not be empty.');
+  }
+  const key = deriveSessionKey(secret);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1.${iv.toString('base64url')}.${tag.toString('base64url')}.${ciphertext.toString('base64url')}`;
+}
+
+export function unsealSession(cookieVal, secret, nowMs = Date.now()) {
+  if (!secret || typeof cookieVal !== 'string') return null;
+  const parts = cookieVal.split('.');
+  // AES-256-GCM の認証タグ検証と exp 有効期限チェックで改ざん・破損・期限切れ Cookie を必ず拒否する。
+  // 経緯: vercel-oauth-encrypted-cookie / テスト: rejects tampered or expired encrypted session cookie
+  if (parts.length !== 4 || parts[0] !== 'v1') return null;
+  try {
+    const [, ivB64, tagB64, dataB64] = parts;
+    const key = deriveSessionKey(secret);
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const data = Buffer.from(dataB64, 'base64url');
+    if (iv.length !== 12 || tag.length !== 16) return null;
+
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+    const parsed = JSON.parse(plaintext);
+    if (!parsed || typeof parsed.token !== 'string' || !parsed.token) return null;
+    if (typeof parsed.exp !== 'number' || parsed.exp <= nowMs) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 async function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
@@ -51,8 +95,29 @@ async function readBody(req) {
   });
 }
 
+async function readJsonBody(req) {
+  // Vercel Serverless ランタイムは req.body を事前パースしてストリームを消費済みの場合がある。
+  // 経緯: vercel-oauth-encrypted-cookie / テスト: handles vercel rewritten auth route and preparsed body
+  if (req.body !== undefined && req.body !== null) {
+    if (Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString('utf8') || '{}');
+    if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+    if (typeof req.body === 'object') return req.body;
+  }
+  const raw = await readBody(req);
+  return JSON.parse(raw || '{}');
+}
+
+async function parseUpstreamJson(res) {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 function isSecureRequest(req) {
-  return req.headers['x-forwarded-proto'] === 'https';
+  const proto = req.headers['x-forwarded-proto'];
+  return typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https';
 }
 
 function formatCookie(name, value, { maxAge, secure }) {
@@ -66,18 +131,10 @@ export function createOAuthHandler(options = {}) {
   const clientId = options.clientId ?? process.env.GITHUB_CLIENT_ID ?? '';
   const clientSecret = options.clientSecret ?? process.env.GITHUB_CLIENT_SECRET ?? '';
   const callbackUrl = options.callbackUrl ?? process.env.GITHUB_OAUTH_CALLBACK_URL ?? '';
+  const rawSessionSecret = options.sessionSecret ?? process.env.SESSION_SECRET ?? '';
+  const sessionSecret = (typeof rawSessionSecret === 'string' ? rawSessionSecret.trim() : '') || clientSecret;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const sessions = new Map();
-  const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
-
-  function pruneExpiredSessions() {
-    const now = Date.now();
-    for (const [id, entry] of sessions.entries()) {
-      if (now - Date.parse(entry.createdAt) > SESSION_TTL_MS) {
-        sessions.delete(id);
-      }
-    }
-  }
+  const now = options.now ?? Date.now;
 
   const oauthWebEnabled = Boolean(clientId && clientSecret);
   const deviceFlowEnabled = Boolean(clientId);
@@ -145,24 +202,29 @@ export function createOAuthHandler(options = {}) {
           ...(callbackUrl ? { redirect_uri: callbackUrl } : {}),
         }),
       });
-      const tokenJson = await tokenRes.json();
-      if (!tokenRes.ok || !tokenJson.access_token) {
-        sendJson(res, 502, { error: tokenJson.error_description ?? 'Token exchange failed.' });
+      const tokenJson = await parseUpstreamJson(tokenRes);
+      if (!tokenRes.ok || !tokenJson?.access_token) {
+        sendJson(res, 502, {
+          error: tokenJson?.error_description ?? 'Token exchange failed or invalid response from GitHub.',
+        });
         return true;
       }
 
-      pruneExpiredSessions();
-      const sessionId = randomBytes(24).toString('hex');
-      sessions.set(sessionId, {
-        token: tokenJson.access_token,
-        createdAt: new Date().toISOString(),
-      });
+      const nowMs = now();
+      const sealed = sealSession(
+        {
+          token: tokenJson.access_token,
+          createdAt: new Date(nowMs).toISOString(),
+          exp: nowMs + SESSION_TTL_MS,
+        },
+        sessionSecret,
+      );
 
       res.writeHead(302, {
         Location: '/?auth=ok',
         'Set-Cookie': [
           formatCookie(STATE_COOKIE, '', { maxAge: 0, secure }),
-          formatCookie(SESSION_COOKIE, sessionId, { maxAge: 60 * 60 * 24 * 7, secure }),
+          formatCookie(SESSION_COOKIE, sealed, { maxAge: SESSION_TTL_SECONDS, secure }),
         ],
         'Cache-Control': 'no-store',
       });
@@ -172,8 +234,9 @@ export function createOAuthHandler(options = {}) {
 
     if (pathname === '/api/auth/session' && req.method === 'GET') {
       const cookies = parseCookies(req.headers.cookie);
-      const sessionId = cookies[SESSION_COOKIE];
-      const session = sessionId ? sessions.get(sessionId) : undefined;
+      // メモリ Map に依存せず、AES-256-GCM 暗号化 Cookie から別インスタンスでもセッションを復元する。
+      // 経緯: vercel-oauth-encrypted-cookie / テスト: restores oauth session across separate handler instances via encrypted cookie
+      const session = unsealSession(cookies[SESSION_COOKIE], sessionSecret, now());
       if (!session) {
         sendJson(res, 401, { authenticated: false });
         return true;
@@ -183,9 +246,6 @@ export function createOAuthHandler(options = {}) {
     }
 
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
-      const cookies = parseCookies(req.headers.cookie);
-      const sessionId = cookies[SESSION_COOKIE];
-      if (sessionId) sessions.delete(sessionId);
       sendJson(res, 200, { ok: true }, {
         'Set-Cookie': formatCookie(SESSION_COOKIE, '', { maxAge: 0, secure }),
       });
@@ -205,7 +265,11 @@ export function createOAuthHandler(options = {}) {
         },
         body: JSON.stringify({ client_id: clientId, scope: 'repo read:user' }),
       });
-      const payload = await upstream.json();
+      const payload = await parseUpstreamJson(upstream);
+      if (!payload) {
+        sendJson(res, 502, { error: 'Invalid response from GitHub.' });
+        return true;
+      }
       sendJson(res, upstream.status, payload);
       return true;
     }
@@ -215,15 +279,14 @@ export function createOAuthHandler(options = {}) {
         sendJson(res, 501, { error: 'GitHub Device Flow requires GITHUB_CLIENT_ID on the server.' });
         return true;
       }
-      const raw = await readBody(req);
       let body;
       try {
-        body = JSON.parse(raw || '{}');
+        body = await readJsonBody(req);
       } catch {
         sendJson(res, 400, { error: 'Invalid JSON request body.' });
         return true;
       }
-      const { device_code: deviceCode } = body;
+      const { device_code: deviceCode } = body ?? {};
       if (!deviceCode) {
         sendJson(res, 400, { error: 'device_code is required.' });
         return true;
@@ -240,11 +303,42 @@ export function createOAuthHandler(options = {}) {
           grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
         }),
       });
-      const payload = await upstream.json();
+      const payload = await parseUpstreamJson(upstream);
+      if (!payload) {
+        sendJson(res, 502, { error: 'Invalid response from GitHub.' });
+        return true;
+      }
       sendJson(res, upstream.status, payload);
       return true;
     }
 
     return false;
+  };
+}
+
+export function createVercelAuthHandler(options = {}) {
+  const handleAuth = createOAuthHandler(options);
+
+  return async function vercelAuthHandler(req, res) {
+    try {
+      const host = req.headers.host ?? 'localhost';
+      const proto = isSecureRequest(req) ? 'https' : 'http';
+      const parsed = new URL(req.url ?? '/api/auth', `${proto}://${host}`);
+      const route = parsed.searchParams.get('__route');
+      if (route !== null) {
+        parsed.searchParams.delete('__route');
+        const normalized = route.replace(/^\/+/, '');
+        parsed.pathname = normalized ? `/api/auth/${normalized}` : '/api/auth';
+      }
+      const handled = await handleAuth(req, res, parsed);
+      if (!handled) {
+        sendJson(res, 404, { error: 'Auth endpoint not found.' });
+      }
+    } catch (err) {
+      console.error('Vercel auth handler error:', err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: 'Internal server error' });
+      }
+    }
   };
 }

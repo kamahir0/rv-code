@@ -16,3 +16,8 @@ Xiaomi Pad 7（横向き 3:2・縦向き 2:3）の Chrome でアプリを開き�
 
 リポジトリを GitHub（Public）へ push し、Settings → Pages で Source を `GitHub Actions` に切り替え、Actions タブから `Deploy PWA to GitHub Pages` を実行（初回 push で失敗した場合は Re-run）する。完了後、`https://<user>.github.io/<repo>/` を Xiaomi Pad 7 の Chrome で開き、ホーム画面に追加して起動し、作成した PAT を貼り付けて PR 一覧・差分・テーマ切替を確認する。
 → サブパス配信でアイコン・マニフェスト・Service Worker・シンタックスハイライトに 404 がなく、スタンドアロン PWA として快適に利用できる。
+
+## M4 Vercel 本番デプロイでの GitHub OAuth（パスキー / 2FA）ログイン往復
+
+Vercel にリポジトリを連携して一度 Deploy して本番 URL を確定させた後、GitHub OAuth App の Callback URL に `https://<your-app>.vercel.app/api/auth/github/callback` を登録し、Vercel の `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`（任意で `SESSION_SECRET`）を設定して Redeploy する。Xiaomi Pad 7 の Chrome で本番 URL を開き、「GitHub OAuth でログイン」からパスキーまたは 2 段階認証で認可・PR 閲覧・ログアウトを確認する。
+→ 認可後に安全にセッションが確立・維持され、PR 閲覧とログアウトが問題なく動作する。
