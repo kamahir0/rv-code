@@ -18,20 +18,6 @@
   color: var(--vsc-editor-fg);
 }
 
-@media (display-mode: standalone), (display-mode: fullscreen) {
-  .dc-shell::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--dc-safe-top);
-    background: var(--vsc-titlebar-bg);
-    pointer-events: none;
-    z-index: 31;
-  }
-}
-
 /* Title Bar */
 .dc-titlebar {
   height: calc(var(--dc-titlebar-h) + var(--dc-safe-top));
@@ -2768,6 +2754,45 @@ body.dc-is-resizing * {
   border-bottom: none;
 }
 
+.dc-merge-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dc-close-confirm-label {
+  font-size: 11.5px;
+  color: var(--vsc-description-fg);
+}
+
+.dc-btn-close-outline {
+  border-color: color-mix(in srgb, var(--vsc-error-fg) 55%, var(--vsc-widget-border));
+  color: var(--vsc-error-fg);
+}
+
+.dc-btn-danger {
+  background: color-mix(in srgb, var(--vsc-error-fg) 22%, var(--vsc-btn-secondary-bg));
+  border-color: var(--vsc-error-fg);
+  color: var(--vsc-editor-fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dc-btn-close-outline:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vsc-error-fg) 14%, transparent);
+  }
+  .dc-btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vsc-error-fg) 32%, var(--vsc-btn-secondary-bg));
+  }
+  .dc-commit-expand-btn:hover {
+    background: var(--vsc-list-hover-bg);
+    color: var(--vsc-editor-fg);
+  }
+  .dc-commit-collapse-link:hover {
+    color: var(--vsc-editor-fg);
+  }
+}
+
 .dc-merge-row-btn {
   min-height: 28px;
   padding: 0 11px;
@@ -2807,7 +2832,7 @@ body.dc-is-resizing * {
   color: var(--vsc-description-fg);
 }
 
-/* Commit timeline (oldest -> latest HEAD) */
+/* Commit timeline */
 .dc-commit-section-head {
   display: flex;
   align-items: baseline;
@@ -2815,9 +2840,44 @@ body.dc-is-resizing * {
   gap: 8px;
 }
 
-.dc-commit-order-note {
-  font-size: 11px;
+.dc-commit-collapse-link {
+  min-height: 24px;
+  font-size: 11.5px;
   color: var(--vsc-description-fg);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.dc-commit-rail.is-ellipsis {
+  padding-top: 0;
+  justify-content: center;
+}
+
+.dc-commit-dashed-line {
+  width: 0;
+  height: 100%;
+  min-height: 28px;
+  border-left: 1.5px dashed var(--vsc-widget-border);
+}
+
+.dc-commit-expand-btn {
+  flex: 1;
+  min-height: 30px;
+  margin-bottom: 4px;
+  padding: 4px 10px;
+  border: 1px dashed var(--vsc-widget-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vsc-editor-fg) 3%, transparent);
+  color: var(--vsc-description-fg);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .dc-commit-collapse-link,
+  .dc-commit-expand-btn {
+    min-height: 36px;
+  }
 }
 
 .dc-commit-timeline {

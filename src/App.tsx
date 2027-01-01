@@ -33,6 +33,7 @@ import {
   searchPullRequests,
   setPullRequestFileViewedOnGitHub,
   submitPullRequestReview,
+  updatePullRequestState,
 } from './lib/githubApi';
 import { shouldProbeAuthServer } from './lib/pwaPaths';
 import {
@@ -848,6 +849,46 @@ export function App() {
     [activePr, loadPrByRef, session, showToast],
   );
 
+  const handleUpdatePrState = useCallback(
+    async (nextState: 'open' | 'closed') => {
+      if (!activePr || !session) return;
+      const targetOwner = activePr.owner;
+      const targetRepo = activePr.repo;
+      const targetNumber = activePr.number;
+      const applyState = (resolvedState: 'open' | 'closed') => {
+        setActivePr((prev) =>
+          prev && prev.owner === targetOwner && prev.repo === targetRepo && prev.number === targetNumber
+            ? { ...prev, state: resolvedState }
+            : prev,
+        );
+        setPrs((prev) =>
+          prev.map((item) =>
+            item.owner === targetOwner && item.repo === targetRepo && item.number === targetNumber
+              ? { ...item, state: resolvedState }
+              : item,
+          ),
+        );
+      };
+
+      if (session.mode === 'demo' || activePr.isDemo) {
+        applyState(nextState);
+        showToast(nextState === 'closed' ? 'デモ PR をクローズしました' : 'デモ PR を再オープンしました');
+        return;
+      }
+      if (!session.token) return;
+      const result = await updatePullRequestState(
+        session.token,
+        targetOwner,
+        targetRepo,
+        targetNumber,
+        nextState,
+      );
+      applyState(result.state);
+      showToast(result.state === 'closed' ? 'Pull Request をクローズしました' : 'Pull Request を再オープンしました');
+    },
+    [activePr, session, showToast],
+  );
+
   const handleJumpHunk = useCallback(
     (delta: 1 | -1) => {
       if (hunkCount <= 0) return;
@@ -1604,6 +1645,7 @@ export function App() {
                       setToast(null);
                       setMergeModalOpen(true);
                     }}
+                    onUpdatePrState={handleUpdatePrState}
                     onOpenFile={handleSelectFile}
                     onAddIssueComment={handleAddIssueComment}
                   />

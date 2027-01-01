@@ -10,9 +10,14 @@ interface PrOverviewProps {
   onSelectCommit?: (commit: CommitItem) => void;
   onOpenReviewModal?: () => void;
   onOpenMergeModal?: () => void;
+  onUpdatePrState?: (nextState: 'open' | 'closed') => Promise<void>;
   onOpenFile: (filename: string) => void;
   onAddIssueComment: (body: string) => Promise<void>;
 }
+
+const COMMIT_COLLAPSE_THRESHOLD = 5;
+const HEAD_VISIBLE_COMMITS = 1;
+const TAIL_VISIBLE_COMMITS = 3;
 
 function formatCommitDate(iso: string): string {
   if (!iso) return '';
@@ -33,12 +38,45 @@ export function PrOverview({
   onSelectCommit,
   onOpenReviewModal,
   onOpenMergeModal,
+  onUpdatePrState,
   onOpenFile,
   onAddIssueComment,
 }: PrOverviewProps) {
   const [commentBody, setCommentBody] = useState('');
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
+  const [updatingPrKey, setUpdatingPrKey] = useState<string | null>(null);
+  const [stateErrorEntry, setStateErrorEntry] = useState<{ key: string; message: string } | null>(null);
+  const [expandedPrKey, setExpandedPrKey] = useState<string | null>(null);
+
+  const prIdentity = `${pr.owner}/${pr.repo}#${pr.number}`;
+  const isCloseConfirming = confirmingCloseKey === prIdentity;
+  const isUpdatingState = updatingPrKey === prIdentity;
+  const stateError = stateErrorEntry?.key === prIdentity ? stateErrorEntry.message : null;
+
+  async function handleChangePrState(nextState: 'open' | 'closed') {
+    if (!onUpdatePrState || isUpdatingState) return;
+    const targetKey = prIdentity;
+    setUpdatingPrKey(targetKey);
+    setStateErrorEntry(null);
+    try {
+      await onUpdatePrState(nextState);
+      setConfirmingCloseKey((prev) => (prev === targetKey ? null : prev));
+    } catch (err) {
+      setStateErrorEntry({
+        key: targetKey,
+        message:
+          err instanceof Error
+            ? err.message
+            : nextState === 'closed'
+              ? 'PR のクローズに失敗しました。'
+              : 'PR の再オープンに失敗しました。',
+      });
+    } finally {
+      setUpdatingPrKey((prev) => (prev === targetKey ? null : prev));
+    }
+  }
 
   async function handleSubmitComment(e: React.FormEvent) {
     e.preventDefault();
@@ -93,7 +131,7 @@ export function PrOverview({
       <header className="dc-overview-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="dc-risk-pill" style={{ textTransform: 'uppercase' }}>
-            {pr.draft ? 'Draft' : pr.state}
+            {pr.state === 'open' && pr.draft ? 'Draft' : pr.state}
           </span>
           <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--vsc-description-fg)' }}>
             {pr.owner}/{pr.repo}#{pr.number}
@@ -148,7 +186,7 @@ export function PrOverview({
 
       </header>
 
-      {pr.state === 'open' && (onOpenReviewModal || onOpenMergeModal) && (
+      {pr.state === 'open' && (onOpenReviewModal || onOpenMergeModal || onUpdatePrState) && (
         <section className="dc-merge-box" aria-label="マージステータス">
           <div className="dc-merge-row">
             <span className={`dc-merge-status-item ${reviewLabel.tone}`}>
@@ -186,24 +224,96 @@ export function PrOverview({
               {conflictLabel.tone === 'is-ok' ? <IconCheck size={13} /> : <IconWarning size={13} />}
               <span>{conflictLabel.text}</span>
             </span>
-            {onOpenMergeModal && (
+            <div className="dc-merge-row-actions">
+              {onUpdatePrState &&
+                (isCloseConfirming ? (
+                  <>
+                    <span className="dc-close-confirm-label">PR を閉じますか？</span>
+                    <button
+                      type="button"
+                      className="dc-btn-secondary dc-btn-danger dc-merge-row-btn"
+                      disabled={isUpdatingState}
+                      onClick={() => void handleChangePrState('closed')}
+                    >
+                      {isUpdatingState ? '処理中...' : 'クローズする'}
+                    </button>
+                    <button
+                      type="button"
+                      className="dc-btn-secondary dc-merge-row-btn"
+                      disabled={isUpdatingState}
+                      onClick={() => setConfirmingCloseKey(null)}
+                    >
+                      キャンセル
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="dc-btn-secondary dc-btn-close-outline dc-merge-row-btn"
+                    disabled={isUpdatingState}
+                    onClick={() => {
+                      setStateErrorEntry(null);
+                      setConfirmingCloseKey(prIdentity);
+                    }}
+                  >
+                    Close
+                  </button>
+                ))}
+              {onOpenMergeModal && (
+                <button
+                  type="button"
+                  className="dc-btn-secondary dc-btn-merge-outline dc-merge-row-btn"
+                  disabled={mergeDisabled || isUpdatingState}
+                  title={
+                    pr.draft
+                      ? 'Draft PR はマージできません'
+                      : hasConflict
+                        ? 'コンフリクトを解消してからマージしてください'
+                        : 'マージ確認ダイアログを開く'
+                  }
+                  onClick={onOpenMergeModal}
+                >
+                  Merge
+                </button>
+              )}
+            </div>
+          </div>
+
+          {stateError && (
+            <div className="dc-merge-row">
+              <div className="dc-error-banner" role="alert" style={{ width: '100%' }}>
+                {stateError}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {pr.state === 'closed' && (
+        <section className="dc-merge-box is-closed" aria-label="マージステータス">
+          <div className="dc-merge-row">
+            <span className="dc-merge-status-item is-fail">
+              <IconWarning size={13} />
+              <span>Closed</span>
+            </span>
+            {onUpdatePrState && (
               <button
                 type="button"
-                className="dc-btn-secondary dc-btn-merge-outline dc-merge-row-btn"
-                disabled={mergeDisabled}
-                title={
-                  pr.draft
-                    ? 'Draft PR はマージできません'
-                    : hasConflict
-                      ? 'コンフリクトを解消してからマージしてください'
-                      : 'マージ確認ダイアログを開く'
-                }
-                onClick={onOpenMergeModal}
+                className="dc-btn-secondary dc-merge-row-btn"
+                disabled={isUpdatingState}
+                onClick={() => void handleChangePrState('open')}
               >
-                Merge
+                {isUpdatingState ? '処理中...' : 'Reopen'}
               </button>
             )}
           </div>
+          {stateError && (
+            <div className="dc-merge-row">
+              <div className="dc-error-banner" role="alert" style={{ width: '100%' }}>
+                {stateError}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -257,75 +367,119 @@ export function PrOverview({
         </section>
       )}
 
-      {pr.commits.length > 0 && (
-        <section className="dc-overview-section">
-          <div className="dc-commit-section-head">
-            <h3>コミット ({pr.commits.length})</h3>
-            {pr.commits.length > 1 && <span className="dc-commit-order-note">古い順 → 最新</span>}
-          </div>
-          <ol className="dc-commit-timeline" aria-label="コミット履歴（古い順）">
-            {pr.commits.map((c, idx) => {
-              const selected = activeCommitSha === c.sha;
-              const isHead = pr.headSha ? c.sha === pr.headSha : idx === pr.commits.length - 1;
-              const hasNext = idx < pr.commits.length - 1;
-              const dateLabel = formatCommitDate(c.date);
-              const fullDateLabel = c.date ? new Date(c.date).toLocaleString('ja-JP') : '';
-              const content = (
-                <>
-                  <span className="dc-commit-main">
-                    <span className="dc-commit-msg">{c.message}</span>
-                    <span className="dc-commit-submeta">
-                      <span>{c.authorName}</span>
-                      {dateLabel && (
-                        <time className="tabular-nums" dateTime={c.date} title={fullDateLabel}>
-                          {dateLabel}
-                        </time>
-                      )}
-                    </span>
-                  </span>
-                  <span className="dc-commit-meta-right">
-                    {isHead && (
-                      <span className="dc-commit-head-badge">
-                        HEAD<span className="dc-sr-only">（最新コミット）</span>
-                      </span>
-                    )}
-                    <span className="tabular-nums dc-commit-sha">{c.sha.slice(0, 7)}</span>
-                  </span>
-                </>
-              );
+      {pr.commits.length > 0 && (() => {
+        const canCollapse = pr.commits.length > COMMIT_COLLAPSE_THRESHOLD;
+        const hiddenStart = HEAD_VISIBLE_COMMITS;
+        const hiddenEnd = pr.commits.length - TAIL_VISIBLE_COMMITS;
+        const hiddenCommits = canCollapse ? pr.commits.slice(hiddenStart, hiddenEnd) : [];
+        const activeInHidden =
+          canCollapse &&
+          activeCommitSha !== null &&
+          hiddenCommits.some((c) => c.sha === activeCommitSha);
+        const isExpanded = !canCollapse || expandedPrKey === prIdentity || activeInHidden;
 
-              return (
-                <li key={c.sha} className="dc-commit-timeline-item">
-                  <div className="dc-commit-rail" aria-hidden="true">
-                    <span className={`dc-commit-node ${isHead ? 'is-head' : ''} ${selected ? 'is-active' : ''}`} />
-                    {hasNext && (
-                      <span className="dc-commit-connector">
-                        <span className="dc-commit-line" />
-                        <svg width="10" height="6" viewBox="0 0 10 6" className="dc-commit-arrow">
-                          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </span>
-                    )}
-                  </div>
-                  {onSelectCommit ? (
+        const renderCommitItem = (c: CommitItem, idx: number, hasNext: boolean) => {
+          const selected = activeCommitSha === c.sha;
+          const isHead = pr.headSha ? c.sha === pr.headSha : idx === pr.commits.length - 1;
+          const dateLabel = formatCommitDate(c.date);
+          const fullDateLabel = c.date ? new Date(c.date).toLocaleString('ja-JP') : '';
+          const content = (
+            <>
+              <span className="dc-commit-main">
+                <span className="dc-commit-msg">{c.message}</span>
+                <span className="dc-commit-submeta">
+                  <span>{c.authorName}</span>
+                  {dateLabel && (
+                    <time className="tabular-nums" dateTime={c.date} title={fullDateLabel}>
+                      {dateLabel}
+                    </time>
+                  )}
+                </span>
+              </span>
+              <span className="dc-commit-meta-right">
+                {isHead && (
+                  <span className="dc-commit-head-badge">
+                    HEAD<span className="dc-sr-only">（最新コミット）</span>
+                  </span>
+                )}
+                <span className="tabular-nums dc-commit-sha">{c.sha.slice(0, 7)}</span>
+              </span>
+            </>
+          );
+
+          return (
+            <li key={c.sha} className="dc-commit-timeline-item">
+              <div className="dc-commit-rail" aria-hidden="true">
+                <span className={`dc-commit-node ${isHead ? 'is-head' : ''} ${selected ? 'is-active' : ''}`} />
+                {hasNext && (
+                  <span className="dc-commit-connector">
+                    <span className="dc-commit-line" />
+                    <svg width="10" height="6" viewBox="0 0 10 6" className="dc-commit-arrow">
+                      <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                )}
+              </div>
+              {onSelectCommit ? (
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  className={`dc-commit-row is-clickable ${selected ? 'is-active' : ''}`}
+                  onClick={() => onSelectCommit(c)}
+                  title="クリックしてこのコミットの差分を表示"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className="dc-commit-row">{content}</div>
+              )}
+            </li>
+          );
+        };
+
+        return (
+          <section className="dc-overview-section">
+            <div className="dc-commit-section-head">
+              <h3>コミット ({pr.commits.length})</h3>
+              {canCollapse && isExpanded && !activeInHidden && (
+                <button
+                  type="button"
+                  className="dc-commit-collapse-link"
+                  onClick={() => setExpandedPrKey(null)}
+                >
+                  折りたたむ
+                </button>
+              )}
+            </div>
+            <ol className="dc-commit-timeline" aria-label="コミット履歴">
+              {isExpanded ? (
+                pr.commits.map((c, idx) => renderCommitItem(c, idx, idx < pr.commits.length - 1))
+              ) : (
+                <>
+                  {pr.commits.slice(0, hiddenStart).map((c, idx) => renderCommitItem(c, idx, true))}
+                  <li className="dc-commit-timeline-item is-collapsed">
+                    <div className="dc-commit-rail is-ellipsis" aria-hidden="true">
+                      <span className="dc-commit-dashed-line" />
+                    </div>
                     <button
                       type="button"
-                      aria-pressed={selected}
-                      className={`dc-commit-row is-clickable ${selected ? 'is-active' : ''}`}
-                      onClick={() => onSelectCommit(c)}
-                      title="クリックしてこのコミットの差分を表示"
+                      className="dc-commit-expand-btn"
+                      onClick={() => setExpandedPrKey(prIdentity)}
                     >
-                      {content}
+                      他 {hiddenCommits.length} 件のコミットを表示
                     </button>
-                  ) : (
-                    <div className="dc-commit-row">{content}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      )}
+                  </li>
+                  {pr.commits
+                    .slice(hiddenEnd)
+                    .map((c, offset) =>
+                      renderCommitItem(c, hiddenEnd + offset, hiddenEnd + offset < pr.commits.length - 1),
+                    )}
+                </>
+              )}
+            </ol>
+          </section>
+        );
+      })()}
 
       <section className="dc-overview-section">
         <h3>会話 ({pr.issueComments.length})</h3>

@@ -896,10 +896,30 @@ describe('DiffCode app', () => {
 
   test('renders commit timeline with arrows and head badge', async () => {
     await enterDemo();
-    const timeline = screen.getByRole('list', { name: 'コミット履歴（古い順）' });
+    const timeline = screen.getByRole('list', { name: 'コミット履歴' });
     expect(within(timeline).getAllByRole('listitem')).toHaveLength(3);
     expect(timeline.querySelectorAll('.dc-commit-arrow')).toHaveLength(2);
     expect(within(timeline).getByText('HEAD')).toBeInTheDocument();
+    expect(screen.queryByText('古い順 → 最新')).not.toBeInTheDocument();
+  });
+
+  test('closes and reopens PR from overview with inline confirmation', async () => {
+    await enterDemo();
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    fireEvent.click(closeBtn);
+    expect(screen.getByText('PR を閉じますか？')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'クローズする' }));
+    await waitFor(() => {
+      expect(screen.getByText('Closed')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument();
   });
 
   test('falls back to local viewed state when graphql fails', async () => {

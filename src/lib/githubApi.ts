@@ -722,3 +722,34 @@ export async function mergePullRequest(
     throw err;
   }
 }
+
+export async function updatePullRequestState(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  state: 'open' | 'closed',
+): Promise<{ state: 'open' | 'closed' }> {
+  try {
+    const { data } = await githubFetch<{ state?: string }>(
+      `/repos/${owner}/${repo}/pulls/${number}`,
+      token,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ state }),
+      },
+    );
+    return {
+      state: data.state === 'closed' ? 'closed' : 'open',
+    };
+  } catch (err) {
+    if (err instanceof GitHubApiError && err.status === 403) {
+      throw new GitHubApiError(
+        'この PR の状態を変更する権限がありません。トークンの権限やリポジトリ権限を確認してください。',
+        'api',
+        403,
+      );
+    }
+    throw err;
+  }
+}

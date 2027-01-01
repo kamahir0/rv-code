@@ -8,6 +8,7 @@ import {
   mergePullRequest,
   parsePrInput,
   setPullRequestFileViewedOnGitHub,
+  updatePullRequestState,
 } from '../src/lib/githubApi';
 
 describe('githubApi', () => {
@@ -247,5 +248,31 @@ describe('githubApi', () => {
     await expect(
       mergePullRequest('tok', 'o', 'r', 12, { mergeMethod: 'merge', sha: 'stale' }),
     ).rejects.toThrow(/HEAD コミットが更新されている/);
+  });
+
+  test('updates pull request state (close / reopen) and handles 403', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ state: 'closed' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'Forbidden' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    const closed = await updatePullRequestState('tok', 'o', 'r', 12, 'closed');
+    expect(closed).toEqual({ state: 'closed' });
+    expect(fetchSpy.mock.calls[0][1]?.method).toBe('PATCH');
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({ state: 'closed' });
+
+    await expect(updatePullRequestState('tok', 'o', 'r', 12, 'open')).rejects.toThrow(
+      /権限がありません/,
+    );
   });
 });
