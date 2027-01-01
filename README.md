@@ -77,3 +77,9 @@ npm run verify     # workflow test / typecheck / vitest / build を一括実行
 npm run break      # 経緯コメント箇所を壊してテスト検知を確認
 npm run themes:sync # microsoft/vscode から標準 11 テーマを再取得
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)。
+
+`src/themes/builtin/` に同梱している VS Code 標準テーマは [microsoft/vscode](https://github.com/microsoft/vscode)（MIT License）に由来します。
