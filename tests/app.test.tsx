@@ -891,7 +891,8 @@ describe('DiffCode app', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
     });
-    expect(screen.getByText('Merged')).toBeInTheDocument();
+    const mergedBox = screen.getByRole('region', { name: 'マージステータス' });
+    expect(within(mergedBox).getByText('Merged')).toBeInTheDocument();
   });
 
   test('renders commit timeline with arrows and head badge', async () => {
@@ -911,7 +912,8 @@ describe('DiffCode app', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'クローズする' }));
     await waitFor(() => {
-      expect(screen.getByText('Closed')).toBeInTheDocument();
+      const mergeBox = screen.getByRole('region', { name: 'マージステータス' });
+      expect(within(mergeBox).getByText('Closed')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
 
@@ -920,6 +922,41 @@ describe('DiffCode app', () => {
       expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument();
+  });
+
+  test('displays stacked PR map, navigates layers, and toggles Draft/Ready state', async () => {
+    await enterDemo();
+    const stackList = screen.getByRole('list', { name: 'スタック内の Pull Request 一覧' });
+    expect(within(stackList).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(stackList).getByText('#142')).toBeInTheDocument();
+    expect(within(stackList).getByText('#143')).toBeInTheDocument();
+
+    // Navigate to stacked child PR #143 via Shift+J
+    fireEvent.keyDown(window, { key: 'J', shiftKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Ready for review' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
+
+    // Mark Ready for review -> shows Merge and Convert to draft
+    fireEvent.click(screen.getByRole('button', { name: 'Ready for review' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Merge' })).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Convert to draft' })).toBeInTheDocument();
+
+    // Convert back to draft with inline confirmation
+    fireEvent.click(screen.getByRole('button', { name: 'Convert to draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Draft に変換' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Ready for review' })).toBeInTheDocument();
+    });
+
+    // Navigate back to parent PR #142 via Shift+K
+    fireEvent.keyDown(window, { key: 'K', shiftKey: true });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /add retry queue/i })).toBeInTheDocument();
+    });
   });
 
   test('falls back to local viewed state when graphql fails', async () => {

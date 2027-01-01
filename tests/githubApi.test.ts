@@ -7,6 +7,7 @@ import {
   listPullRequestFiles,
   mergePullRequest,
   parsePrInput,
+  setPullRequestDraftState,
   setPullRequestFileViewedOnGitHub,
   updatePullRequestState,
 } from '../src/lib/githubApi';
@@ -274,5 +275,47 @@ describe('githubApi', () => {
     await expect(updatePullRequestState('tok', 'o', 'r', 12, 'open')).rejects.toThrow(
       /権限がありません/,
     );
+  });
+
+  test('toggles pull request draft state via graphql mutations', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { repository: { pullRequest: { id: 'PR_node_99' } } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { markPullRequestReadyForReview: { pullRequest: { id: 'PR_node_99', isDraft: false } } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { convertPullRequestToDraft: { pullRequest: { id: 'PR_node_99', isDraft: true } } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const ready = await setPullRequestDraftState('tok', {
+      owner: 'o',
+      repo: 'r',
+      number: 99,
+      draft: false,
+    });
+    expect(ready).toEqual({ draft: false, pullRequestNodeId: 'PR_node_99' });
+    expect(String(fetchSpy.mock.calls[1][1]?.body)).toContain('markPullRequestReadyForReview');
+
+    const backToDraft = await setPullRequestDraftState('tok', {
+      owner: 'o',
+      repo: 'r',
+      number: 99,
+      pullRequestNodeId: 'PR_node_99',
+      draft: true,
+    });
+    expect(backToDraft).toEqual({ draft: true, pullRequestNodeId: 'PR_node_99' });
+    expect(String(fetchSpy.mock.calls[2][1]?.body)).toContain('convertPullRequestToDraft');
   });
 });

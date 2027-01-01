@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CommitItem, PrDetail } from '../types/github';
+import type { PrStackInfo } from '../lib/prStack';
 import { MarkdownView } from './MarkdownView';
 import { IconArrowRight, IconBranch, IconCheck, IconCircle, IconExternal, IconWarning } from './Icons';
 
@@ -7,10 +8,13 @@ interface PrOverviewProps {
   pr: PrDetail;
   activeCommitSha?: string | null;
   firstFile?: string | null;
+  stackInfo?: PrStackInfo | null;
+  onSelectPr?: (owner: string, repo: string, number: number) => void;
   onSelectCommit?: (commit: CommitItem) => void;
   onOpenReviewModal?: () => void;
   onOpenMergeModal?: () => void;
   onUpdatePrState?: (nextState: 'open' | 'closed') => Promise<void>;
+  onToggleDraft?: (nextDraft: boolean) => Promise<void>;
   onOpenFile: (filename: string) => void;
   onAddIssueComment: (body: string) => Promise<void>;
 }
@@ -35,10 +39,13 @@ export function PrOverview({
   pr,
   activeCommitSha = null,
   firstFile,
+  stackInfo = null,
+  onSelectPr,
   onSelectCommit,
   onOpenReviewModal,
   onOpenMergeModal,
   onUpdatePrState,
+  onToggleDraft,
   onOpenFile,
   onAddIssueComment,
 }: PrOverviewProps) {
@@ -46,12 +53,14 @@ export function PrOverview({
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [confirmingCloseKey, setConfirmingCloseKey] = useState<string | null>(null);
+  const [confirmingDraftKey, setConfirmingDraftKey] = useState<string | null>(null);
   const [updatingPrKey, setUpdatingPrKey] = useState<string | null>(null);
   const [stateErrorEntry, setStateErrorEntry] = useState<{ key: string; message: string } | null>(null);
   const [expandedPrKey, setExpandedPrKey] = useState<string | null>(null);
 
   const prIdentity = `${pr.owner}/${pr.repo}#${pr.number}`;
   const isCloseConfirming = confirmingCloseKey === prIdentity;
+  const isDraftConfirming = confirmingDraftKey === prIdentity;
   const isUpdatingState = updatingPrKey === prIdentity;
   const stateError = stateErrorEntry?.key === prIdentity ? stateErrorEntry.message : null;
 
@@ -63,6 +72,7 @@ export function PrOverview({
     try {
       await onUpdatePrState(nextState);
       setConfirmingCloseKey((prev) => (prev === targetKey ? null : prev));
+      setConfirmingDraftKey((prev) => (prev === targetKey ? null : prev));
     } catch (err) {
       setStateErrorEntry({
         key: targetKey,
@@ -72,6 +82,30 @@ export function PrOverview({
             : nextState === 'closed'
               ? 'PR のクローズに失敗しました。'
               : 'PR の再オープンに失敗しました。',
+      });
+    } finally {
+      setUpdatingPrKey((prev) => (prev === targetKey ? null : prev));
+    }
+  }
+
+  async function handleChangeDraft(nextDraft: boolean) {
+    if (!onToggleDraft || isUpdatingState) return;
+    const targetKey = prIdentity;
+    setUpdatingPrKey(targetKey);
+    setStateErrorEntry(null);
+    try {
+      await onToggleDraft(nextDraft);
+      setConfirmingDraftKey((prev) => (prev === targetKey ? null : prev));
+      setConfirmingCloseKey((prev) => (prev === targetKey ? null : prev));
+    } catch (err) {
+      setStateErrorEntry({
+        key: targetKey,
+        message:
+          err instanceof Error
+            ? err.message
+            : nextDraft
+              ? 'Draft への変換に失敗しました。'
+              : 'レビュー準備完了への切替に失敗しました。',
       });
     } finally {
       setUpdatingPrKey((prev) => (prev === targetKey ? null : prev));
@@ -121,7 +155,7 @@ export function PrOverview({
           : { text: `CI 全件成功 (${totalChecks})`, tone: 'is-ok' };
 
   const conflictLabel = pr.draft
-    ? { text: 'Draft PR（マージ不可）', tone: 'is-warn' }
+    ? { text: 'Draft PR（レビュー準備前）', tone: 'is-muted' }
     : hasConflict
       ? { text: 'コンフリクトあり', tone: 'is-fail' }
       : { text: 'コンフリクトなし・マージ可能', tone: 'is-ok' };
@@ -130,12 +164,20 @@ export function PrOverview({
     <div className="dc-overview">
       <header className="dc-overview-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="dc-risk-pill" style={{ textTransform: 'uppercase' }}>
+          <span
+            className={`dc-risk-pill ${pr.state === 'open' && pr.draft ? 'is-draft' : ''}`}
+            style={{ textTransform: 'uppercase' }}
+          >
             {pr.state === 'open' && pr.draft ? 'Draft' : pr.state}
           </span>
           <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--vsc-description-fg)' }}>
             {pr.owner}/{pr.repo}#{pr.number}
           </span>
+          {stackInfo && (
+            <span className="dc-risk-pill is-stack tabular-nums">
+              Stack {stackInfo.currentIndex + 1}/{stackInfo.total}
+            </span>
+          )}
           {pr.isDemo && <span className="dc-risk-pill is-info">Demo PR</span>}
           {pr.cachedAt && <span className="dc-risk-pill is-medium">Offline Cache</span>}
           {!pr.isDemo && (
@@ -186,7 +228,112 @@ export function PrOverview({
 
       </header>
 
-      {pr.state === 'open' && (onOpenReviewModal || onOpenMergeModal || onUpdatePrState) && (
+      {stackInfo && (
+        <section className="dc-stack-box" aria-label="Stacked PRs">
+          <div className="dc-stack-head">
+            <div className="dc-stack-head-left">
+              <span className="dc-stack-title tabular-nums">
+                Stack {stackInfo.currentIndex + 1}/{stackInfo.total}
+              </span>
+              <span className="dc-stack-base">
+                <IconBranch size={11} />
+                <span>base: {stackInfo.baseBranch}</span>
+              </span>
+            </div>
+            {onSelectPr && (
+              <div className="dc-stack-nav-actions">
+                <button
+                  type="button"
+                  className="dc-btn-secondary dc-stack-nav-btn"
+                  disabled={!stackInfo.prevPr}
+                  aria-label="下位の親 PR へ移動"
+                  title="下位の親 PR へ移動 (Shift+K)"
+                  onClick={() => {
+                    if (stackInfo.prevPr) {
+                      onSelectPr(stackInfo.prevPr.owner, stackInfo.prevPr.repo, stackInfo.prevPr.number);
+                    }
+                  }}
+                >
+                  ↑ 前
+                </button>
+                <button
+                  type="button"
+                  className="dc-btn-secondary dc-stack-nav-btn"
+                  disabled={!stackInfo.nextPr}
+                  aria-label="上位の子 PR へ移動"
+                  title="上位の子 PR へ移動 (Shift+J)"
+                  onClick={() => {
+                    if (stackInfo.nextPr) {
+                      onSelectPr(stackInfo.nextPr.owner, stackInfo.nextPr.repo, stackInfo.nextPr.number);
+                    }
+                  }}
+                >
+                  ↓ 次
+                </button>
+              </div>
+            )}
+          </div>
+          <ol className="dc-stack-list" aria-label="スタック内の Pull Request 一覧">
+            {stackInfo.items.map((item, idx) => {
+              const hasNext = idx < stackInfo.items.length - 1;
+              const statusText =
+                item.pr.state === 'merged'
+                  ? 'Merged'
+                  : item.pr.state === 'closed'
+                    ? 'Closed'
+                    : item.pr.draft
+                      ? 'Draft'
+                      : 'Open';
+              const statusTone =
+                item.pr.state === 'merged'
+                  ? 'is-ok'
+                  : item.pr.state === 'closed'
+                    ? 'is-fail'
+                    : item.pr.draft
+                      ? 'is-draft'
+                      : 'is-open';
+              const rowBody = (
+                <>
+                  <span className="dc-stack-item-main">
+                    <span className="dc-stack-item-num tabular-nums">#{item.pr.number}</span>
+                    <span className="dc-stack-item-title">{item.pr.title}</span>
+                  </span>
+                  <span className={`dc-stack-status ${statusTone}`}>{statusText}</span>
+                </>
+              );
+              return (
+                <li
+                  key={`${item.pr.owner}/${item.pr.repo}#${item.pr.number}`}
+                  className="dc-stack-item"
+                >
+                  <div className="dc-stack-rail" aria-hidden="true">
+                    <span className={`dc-stack-node ${item.isCurrent ? 'is-current' : ''}`} />
+                    {hasNext && <span className="dc-stack-line" />}
+                  </div>
+                  {item.isCurrent || !onSelectPr ? (
+                    <div
+                      className={`dc-stack-row ${item.isCurrent ? 'is-current' : ''}`}
+                      aria-current={item.isCurrent ? 'page' : undefined}
+                    >
+                      {rowBody}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="dc-stack-row is-clickable"
+                      onClick={() => onSelectPr(item.pr.owner, item.pr.repo, item.pr.number)}
+                    >
+                      {rowBody}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {pr.state === 'open' && (onOpenReviewModal || onOpenMergeModal || onUpdatePrState || onToggleDraft) && (
         <section className="dc-merge-box" aria-label="マージステータス">
           <div className="dc-merge-row">
             <span className={`dc-merge-status-item ${reviewLabel.tone}`}>
@@ -199,15 +346,54 @@ export function PrOverview({
               )}
               <span>{reviewLabel.text}</span>
             </span>
-            {onOpenReviewModal && (
-              <button
-                type="button"
-                className="dc-btn-secondary dc-merge-row-btn"
-                onClick={onOpenReviewModal}
-              >
-                レビュー / Approve
-              </button>
-            )}
+            <div className="dc-merge-row-actions">
+              {!pr.draft &&
+                onToggleDraft &&
+                (isDraftConfirming ? (
+                  <>
+                    <span className="dc-close-confirm-label">Draft に戻しますか？</span>
+                    <button
+                      type="button"
+                      className="dc-btn-secondary dc-merge-row-btn"
+                      disabled={isUpdatingState}
+                      onClick={() => void handleChangeDraft(true)}
+                    >
+                      {isUpdatingState ? '処理中...' : 'Draft に変換'}
+                    </button>
+                    <button
+                      type="button"
+                      className="dc-btn-secondary dc-merge-row-btn"
+                      disabled={isUpdatingState}
+                      onClick={() => setConfirmingDraftKey(null)}
+                    >
+                      キャンセル
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="dc-btn-subtle dc-merge-row-btn"
+                    disabled={isUpdatingState}
+                    onClick={() => {
+                      setStateErrorEntry(null);
+                      setConfirmingCloseKey(null);
+                      setConfirmingDraftKey(prIdentity);
+                    }}
+                  >
+                    Convert to draft
+                  </button>
+                ))}
+              {onOpenReviewModal && (
+                <button
+                  type="button"
+                  className="dc-btn-secondary dc-merge-row-btn"
+                  disabled={isUpdatingState}
+                  onClick={onOpenReviewModal}
+                >
+                  レビュー / Approve
+                </button>
+              )}
+            </div>
           </div>
 
           {checksLabel && (
@@ -221,7 +407,13 @@ export function PrOverview({
 
           <div className="dc-merge-row">
             <span className={`dc-merge-status-item ${conflictLabel.tone}`}>
-              {conflictLabel.tone === 'is-ok' ? <IconCheck size={13} /> : <IconWarning size={13} />}
+              {conflictLabel.tone === 'is-ok' ? (
+                <IconCheck size={13} />
+              ) : conflictLabel.tone === 'is-muted' ? (
+                <IconCircle size={12} />
+              ) : (
+                <IconWarning size={13} />
+              )}
               <span>{conflictLabel.text}</span>
             </span>
             <div className="dc-merge-row-actions">
@@ -253,28 +445,40 @@ export function PrOverview({
                     disabled={isUpdatingState}
                     onClick={() => {
                       setStateErrorEntry(null);
+                      setConfirmingDraftKey(null);
                       setConfirmingCloseKey(prIdentity);
                     }}
                   >
                     Close
                   </button>
                 ))}
-              {onOpenMergeModal && (
+              {pr.draft && onToggleDraft ? (
                 <button
                   type="button"
-                  className="dc-btn-secondary dc-btn-merge-outline dc-merge-row-btn"
-                  disabled={mergeDisabled || isUpdatingState}
-                  title={
-                    pr.draft
-                      ? 'Draft PR はマージできません'
-                      : hasConflict
-                        ? 'コンフリクトを解消してからマージしてください'
-                        : 'マージ確認ダイアログを開く'
-                  }
-                  onClick={onOpenMergeModal}
+                  className="dc-btn-primary dc-merge-row-btn"
+                  disabled={isUpdatingState}
+                  onClick={() => void handleChangeDraft(false)}
                 >
-                  Merge
+                  {isUpdatingState ? '処理中...' : 'Ready for review'}
                 </button>
+              ) : (
+                onOpenMergeModal && (
+                  <button
+                    type="button"
+                    className="dc-btn-secondary dc-btn-merge-outline dc-merge-row-btn"
+                    disabled={mergeDisabled || isUpdatingState}
+                    title={
+                      pr.draft
+                        ? 'Draft PR はマージできません'
+                        : hasConflict
+                          ? 'コンフリクトを解消してからマージしてください'
+                          : 'マージ確認ダイアログを開く'
+                    }
+                    onClick={onOpenMergeModal}
+                  >
+                    Merge
+                  </button>
+                )
               )}
             </div>
           </div>

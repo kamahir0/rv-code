@@ -31,10 +31,12 @@ import {
   listUserRepos,
   mergePullRequest,
   searchPullRequests,
+  setPullRequestDraftState,
   setPullRequestFileViewedOnGitHub,
   submitPullRequestReview,
   updatePullRequestState,
 } from './lib/githubApi';
+import { resolvePrStack } from './lib/prStack';
 import { shouldProbeAuthServer } from './lib/pwaPaths';
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -126,6 +128,7 @@ export function App() {
   const [queue, setQueue] = useState<PrQueue>('review-requested');
   const [selectedRepo, setSelectedRepo] = useState<{ owner: string; repo: string } | null>(null);
   const [prs, setPrs] = useState<PrSummary[]>([]);
+  const [repoPrsByKey, setRepoPrsByKey] = useState<Record<string, PrSummary[]>>({});
   const [repos, setRepos] = useState<GitHubRepoSummary[]>([]);
   const [prListLoading, setPrListLoading] = useState(false);
   const [prListError, setPrListError] = useState<string | null>(null);
@@ -146,7 +149,11 @@ export function App() {
   const previewTab = tabState.previewTab;
   const [activeEditorTab, setActiveEditorTab] = useState<string>(OVERVIEW_TAB);
   const [viewedFiles, setViewedFiles] = useState<string[]>([]);
-  const [prNodeId, setPrNodeId] = useState<string | null>(null);
+  const [prNodeEntry, setPrNodeEntry] = useState<{ key: string; id: string } | null>(null);
+  const prNodeId =
+    activePr && prNodeEntry?.key === prBaseKey(activePr.owner, activePr.repo, activePr.number)
+      ? prNodeEntry.id
+      : null;
   const [activeCommit, setActiveCommit] = useState<CommitDetail | null>(null);
   const [commitLoading, setCommitLoading] = useState(false);
   const [drafts, setDrafts] = useState<PendingDraftComment[]>([]);
@@ -327,7 +334,7 @@ export function App() {
     async (pr: PrDetail) => {
       setActivePr(pr);
       setActiveCommit(null);
-      setPrNodeId(null);
+      setPrNodeEntry(null);
       const scope = viewedScopeKey(pr.owner, pr.repo, pr.number, pr.headSha);
       setViewedFiles(loadViewedFiles(scope));
       setDrafts(loadDraftComments(prBaseKey(pr.owner, pr.repo, pr.number)));
@@ -351,7 +358,12 @@ export function App() {
           (p) => p.owner === owner && p.repo === repo && p.number === number,
         );
         if (match) {
-          await openPrDetail(match);
+          const liveSummary = prs.find(
+            (p) => p.owner === owner && p.repo === repo && p.number === number,
+          );
+          await openPrDetail(
+            liveSummary ? { ...match, state: liveSummary.state, draft: liveSummary.draft } : match,
+          );
         }
         return;
       }
@@ -380,7 +392,7 @@ export function App() {
         setPrLoading(false);
       }
     },
-    [openPrDetail, session, showToast],
+    [openPrDetail, prs, session, showToast],
   );
 
   const refreshPrList = useCallback(async () => {
@@ -475,12 +487,13 @@ export function App() {
     setActivePr(null);
     setSelectedRepo(null);
     setPrs([]);
+    setRepoPrsByKey({});
     setRepos([]);
     setOverviewOpen(true);
     setTabState({ openTabs: [], previewTab: null });
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
-    setPrNodeId(null);
+    setPrNodeEntry(null);
     setActiveCommit(null);
     setDrafts([]);
     setSelectedExtensions([]);
@@ -504,7 +517,7 @@ export function App() {
   // 経緯: github-pr-sync-commits-actions / テスト: falls back to local viewed state when graphql fails
   useEffect(() => {
     if (!activePr || activePr.isDemo || !session?.token || isOffline) {
-      setPrNodeId(null);
+      setPrNodeEntry(null);
       return;
     }
     let cancelled = false;
@@ -522,7 +535,8 @@ export function App() {
     )
       .then((snapshot) => {
         if (cancelled) return;
-        setPrNodeId(snapshot.pullRequestNodeId);
+        const prKey = prBaseKey(activePr.owner, activePr.repo, activePr.number);
+        setPrNodeEntry({ key: prKey, id: snapshot.pullRequestNodeId });
         if (snapshot.reviewDecision !== undefined) {
           setActivePr((prev) =>
             prev &&
@@ -541,13 +555,41 @@ export function App() {
       })
       .catch(() => {
         if (cancelled) return;
-        setPrNodeId(null);
+        setPrNodeEntry(null);
         showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
       });
     return () => {
       cancelled = true;
     };
   }, [activePr?.headSha, activePr?.isDemo, activePr?.number, activePr?.owner, activePr?.repo, isOffline, session?.token, showToast]);
+
+  // Stacked PRs 検出用に同一リポジトリの Open PR 一覧をバックグラウンド取得（失敗時は無視）。
+  useEffect(() => {
+    if (!activePr || activePr.isDemo || !session?.token || isOffline) return;
+    const repoKey = `${activePr.owner}/${activePr.repo}`;
+    if (repoPrsByKey[repoKey]) return;
+    let cancelled = false;
+    listRepoPullRequests(session.token, activePr.owner, activePr.repo)
+      .then((list) => {
+        if (cancelled) return;
+        setRepoPrsByKey((prev) => ({ ...prev, [repoKey]: list }));
+      })
+      .catch(() => {
+        // Offline or rate-limited: stack map degrades gracefully
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePr?.isDemo, activePr?.owner, activePr?.repo, isOffline, repoPrsByKey, session?.token]);
+
+  const activePrStack = useMemo(() => {
+    if (!activePr) return null;
+    const repoKey = `${activePr.owner}/${activePr.repo}`;
+    const candidates = activePr.isDemo
+      ? prs
+      : [...(repoPrsByKey[repoKey] ?? []), ...prs];
+    return resolvePrStack(activePr, candidates);
+  }, [activePr, prs, repoPrsByKey]);
 
   const currentFiles = activeCommit ? activeCommit.files : activePr?.files ?? [];
 
@@ -824,6 +866,13 @@ export function App() {
       if (!activePr || !session) return;
       if (session.mode === 'demo' || activePr.isDemo) {
         setActivePr({ ...activePr, state: 'merged', mergeableState: null });
+        setPrs((prev) =>
+          prev.map((item) =>
+            item.owner === activePr.owner && item.repo === activePr.repo && item.number === activePr.number
+              ? { ...item, state: 'merged' }
+              : item,
+          ),
+        );
         showToast(`デモ PR をマージしました（${params.mergeMethod}）`);
         return;
       }
@@ -842,9 +891,34 @@ export function App() {
       if (!result.merged) {
         throw new Error(result.message || 'マージを完了できませんでした。');
       }
-      setActivePr({ ...activePr, state: 'merged', mergeableState: null });
+      const targetOwner = activePr.owner;
+      const targetRepo = activePr.repo;
+      const targetNumber = activePr.number;
+      setActivePr((prev) =>
+        prev && prev.owner === targetOwner && prev.repo === targetRepo && prev.number === targetNumber
+          ? { ...prev, state: 'merged', mergeableState: null }
+          : prev,
+      );
+      setPrs((prev) =>
+        prev.map((item) =>
+          item.owner === targetOwner && item.repo === targetRepo && item.number === targetNumber
+            ? { ...item, state: 'merged' }
+            : item,
+        ),
+      );
+      const repoKey = `${targetOwner}/${targetRepo}`;
+      setRepoPrsByKey((prev) =>
+        prev[repoKey]
+          ? {
+              ...prev,
+              [repoKey]: prev[repoKey].map((item) =>
+                item.number === targetNumber ? { ...item, state: 'merged' } : item,
+              ),
+            }
+          : prev,
+      );
       showToast(result.message);
-      await loadPrByRef(activePr.owner, activePr.repo, activePr.number);
+      await loadPrByRef(targetOwner, targetRepo, targetNumber);
     },
     [activePr, loadPrByRef, session, showToast],
   );
@@ -868,6 +942,17 @@ export function App() {
               : item,
           ),
         );
+        const repoKey = `${targetOwner}/${targetRepo}`;
+        setRepoPrsByKey((prev) =>
+          prev[repoKey]
+            ? {
+                ...prev,
+                [repoKey]: prev[repoKey].map((item) =>
+                  item.number === targetNumber ? { ...item, state: resolvedState } : item,
+                ),
+              }
+            : prev,
+        );
       };
 
       if (session.mode === 'demo' || activePr.isDemo) {
@@ -887,6 +972,61 @@ export function App() {
       showToast(result.state === 'closed' ? 'Pull Request をクローズしました' : 'Pull Request を再オープンしました');
     },
     [activePr, session, showToast],
+  );
+
+  const handleToggleDraft = useCallback(
+    async (nextDraft: boolean) => {
+      if (!activePr || !session) return;
+      const targetOwner = activePr.owner;
+      const targetRepo = activePr.repo;
+      const targetNumber = activePr.number;
+      const applyDraft = (resolvedDraft: boolean) => {
+        setActivePr((prev) =>
+          prev && prev.owner === targetOwner && prev.repo === targetRepo && prev.number === targetNumber
+            ? { ...prev, draft: resolvedDraft }
+            : prev,
+        );
+        setPrs((prev) =>
+          prev.map((item) =>
+            item.owner === targetOwner && item.repo === targetRepo && item.number === targetNumber
+              ? { ...item, draft: resolvedDraft }
+              : item,
+          ),
+        );
+        const repoKey = `${targetOwner}/${targetRepo}`;
+        setRepoPrsByKey((prev) =>
+          prev[repoKey]
+            ? {
+                ...prev,
+                [repoKey]: prev[repoKey].map((item) =>
+                  item.number === targetNumber ? { ...item, draft: resolvedDraft } : item,
+                ),
+              }
+            : prev,
+        );
+      };
+
+      if (session.mode === 'demo' || activePr.isDemo) {
+        applyDraft(nextDraft);
+        showToast(nextDraft ? 'デモ PR を Draft に変換しました' : 'デモ PR をレビュー準備完了にしました');
+        return;
+      }
+      if (!session.token) return;
+      const result = await setPullRequestDraftState(session.token, {
+        owner: targetOwner,
+        repo: targetRepo,
+        number: targetNumber,
+        pullRequestNodeId: prNodeId ?? undefined,
+        draft: nextDraft,
+      });
+      const targetKey = prBaseKey(targetOwner, targetRepo, targetNumber);
+      setPrNodeEntry((prev) =>
+        prev && prev.key !== targetKey ? prev : { key: targetKey, id: result.pullRequestNodeId },
+      );
+      applyDraft(result.draft);
+      showToast(result.draft ? 'Pull Request を Draft に変換しました' : 'Pull Request をレビュー準備完了にしました');
+    },
+    [activePr, prNodeId, session, showToast],
   );
 
   const handleJumpHunk = useCallback(
@@ -1190,6 +1330,14 @@ export function App() {
       } else if (e.key === 's' && activeFile && !themePickerOpen) {
         e.preventDefault();
         handleToggleDiffMode();
+      } else if (e.shiftKey && e.key.toLowerCase() === 'j' && activePrStack?.nextPr && !themePickerOpen) {
+        e.preventDefault();
+        const target = activePrStack.nextPr;
+        void loadPrByRef(target.owner, target.repo, target.number);
+      } else if (e.shiftKey && e.key.toLowerCase() === 'k' && activePrStack?.prevPr && !themePickerOpen) {
+        e.preventDefault();
+        const target = activePrStack.prevPr;
+        void loadPrByRef(target.owner, target.repo, target.number);
       } else if (e.key === 'j' && activeFile && !themePickerOpen) {
         e.preventDefault();
         handleJumpHunk(1);
@@ -1212,7 +1360,9 @@ export function App() {
     handleJumpHunk,
     handleToggleDiffMode,
     handleViewedAndNext,
+    activePrStack,
     isDrawer,
+    loadPrByRef,
     mergeModalOpen,
     quickOpenOpen,
     reviewModalOpen,
@@ -1636,6 +1786,8 @@ export function App() {
                     pr={activePr}
                     activeCommitSha={activeCommit?.sha ?? null}
                     firstFile={currentFiles[0]?.filename ?? null}
+                    stackInfo={activePrStack}
+                    onSelectPr={(o, r, n) => void loadPrByRef(o, r, n)}
                     onSelectCommit={(commit) => void handleSelectCommit(commit)}
                     onOpenReviewModal={() => {
                       setToast(null);
@@ -1646,6 +1798,7 @@ export function App() {
                       setMergeModalOpen(true);
                     }}
                     onUpdatePrState={handleUpdatePrState}
+                    onToggleDraft={handleToggleDraft}
                     onOpenFile={handleSelectFile}
                     onAddIssueComment={handleAddIssueComment}
                   />

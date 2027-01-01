@@ -4,6 +4,6 @@
     "from": "        const nextDecision =\n          event === 'APPROVE'\n            ? 'APPROVED'",
     "to": "        const nextDecision =\n          event === 'APPROVE'\n            ? activePr.reviewDecision",
     "test": "shows merge status bar and merges demo pr",
-    "confirmed": "c51469fd1529"
+    "confirmed": "98d924e3ab18"
   }
 ]

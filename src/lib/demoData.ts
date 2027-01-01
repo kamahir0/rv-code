@@ -577,6 +577,73 @@ const exp = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1
       },
     ],
   },
+  {
+    id: 1004,
+    owner: 'kamahir0',
+    repo: 'rvcode-demo',
+    number: 143,
+    title: 'feat: show retry queue status banner in workbench header',
+    state: 'open',
+    draft: true,
+    isDemo: true,
+    author: AI_AGENT_USER,
+    createdAt: '2026-12-31T17:05:00Z',
+    updatedAt: '2026-12-31T17:30:00Z',
+    htmlUrl: 'https://github.com/kamahir0/rvcode-demo/pull/143',
+    labels: [
+      { name: 'ai-generated', color: '0e8a16' },
+      { name: 'stacked', color: '1d76db' },
+    ],
+    headRef: 'feat/sync-retry-ui',
+    baseRef: 'feat/sync-retry-queue',
+    headSha: 'c4e91f223344556677889900aabbccddeeff1122',
+    baseSha: 'a8f3d21c90b4e7f2a1d88c30f12b9a4412345678',
+    additions: 34,
+    deletions: 4,
+    changedFiles: 1,
+    commentsCount: 0,
+    mergeableState: 'clean',
+    reviewDecision: 'REVIEW_REQUIRED',
+    body: `## 概要
+#142 で追加した再試行キューの待機件数をヘッダーへ控えめに表示するフォローアップ PR です。
+
+- 親 PR: \`#142\` (\`feat/sync-retry-queue\`)
+- 現在は Draft 状態。UI の最終確認後に Ready for review へ切り替えます。`,
+    commits: [
+      {
+        sha: 'c4e91f223344556677889900aabbccddeeff1122',
+        message: 'feat(ui): surface pending retry queue count in titlebar',
+        authorName: 'Codex Agent',
+        date: '2026-12-31T17:12:00Z',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/c4e91f2',
+      },
+    ],
+    checkRuns: [
+      { id: 41, name: 'typecheck', status: 'completed', conclusion: 'success' },
+      { id: 42, name: 'unit-tests (vitest)', status: 'completed', conclusion: 'success' },
+    ],
+    issueComments: [],
+    reviewComments: [],
+    files: [
+      {
+        sha: 'u1',
+        filename: 'src/components/SyncStatusBadge.tsx',
+        status: 'added',
+        additions: 34,
+        deletions: 4,
+        changes: 38,
+        patch: `@@ -0,0 +1,14 @@
++export function SyncStatusBadge({ pendingCount }: { pendingCount: number }) {
++  if (pendingCount <= 0) return null;
++  return (
++    <span className="dc-sync-badge tabular-nums" role="status">
++      再試行待ち {pendingCount}
++    </span>
++  );
++}`,
+      },
+    ],
+  },
 ];
 
 export const DEMO_FULL_FILES: Record<string, string> = {

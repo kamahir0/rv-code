@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { GitHubRepoSummary, PrQueue, PrSummary } from '../types/github';
 import { parsePrInput } from '../lib/githubApi';
+import { computeStackPositions } from '../lib/prStack';
 import { IconArrowLeft, IconClose, IconRefresh, IconSearch } from './Icons';
 
 interface PrListSidebarProps {
@@ -78,6 +79,8 @@ export function PrListSidebar({
           (r.description ?? '').toLowerCase().includes(repoFilter),
       )
     : repos;
+
+  const stackPositions = useMemo(() => computeStackPositions(prs), [prs]);
 
   const visiblePrs = normalizedFilter
     ? prs.filter(
@@ -273,6 +276,7 @@ export function PrListSidebar({
               visiblePrs.map((pr) => {
                 const key = `${pr.owner}/${pr.repo}#${pr.number}`;
                 const active = activePrKey === key;
+                const stackPos = stackPositions.get(key);
                 return (
                   <button
                     key={key}
@@ -284,8 +288,15 @@ export function PrListSidebar({
                       <span className="tabular-nums">
                         {pr.owner}/{pr.repo}#{pr.number}
                       </span>
-                      <span>
-                        {pr.cachedAt ? 'オフライン' : pr.draft ? 'Draft' : pr.isDemo ? 'デモ' : 'Open'}
+                      <span className="dc-pr-item-badges">
+                        {stackPos && (
+                          <span className="dc-pr-stack-badge tabular-nums">
+                            Stack {stackPos.index}/{stackPos.total}
+                          </span>
+                        )}
+                        <span>
+                          {pr.cachedAt ? 'オフライン' : pr.draft ? 'Draft' : pr.isDemo ? 'デモ' : 'Open'}
+                        </span>
                       </span>
                     </div>
                     <div className="dc-pr-item-title">{pr.title}</div>

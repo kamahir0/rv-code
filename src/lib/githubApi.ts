@@ -723,6 +723,86 @@ export async function mergePullRequest(
   }
 }
 
+const MARK_PR_READY_FOR_REVIEW_MUTATION = `
+  mutation RvCodeMarkPrReadyForReview($pullRequestId: ID!) {
+    markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {
+      pullRequest { id isDraft }
+    }
+  }
+`;
+
+const CONVERT_PR_TO_DRAFT_MUTATION = `
+  mutation RvCodeConvertPrToDraft($pullRequestId: ID!) {
+    convertPullRequestToDraft(input: { pullRequestId: $pullRequestId }) {
+      pullRequest { id isDraft }
+    }
+  }
+`;
+
+const PR_NODE_ID_QUERY = `
+  query RvCodePrNodeId($owner: String!, $repo: String!, $number: Int!) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $number) {
+        id
+      }
+    }
+  }
+`;
+
+export async function setPullRequestDraftState(
+  token: string,
+  params: {
+    owner: string;
+    repo: string;
+    number: number;
+    pullRequestNodeId?: string;
+    draft: boolean;
+  },
+): Promise<{ draft: boolean; pullRequestNodeId: string }> {
+  let nodeId = params.pullRequestNodeId ?? '';
+  if (!nodeId) {
+    const idData = await githubGraphql<{
+      repository?: { pullRequest?: { id?: string } | null } | null;
+    }>(token, PR_NODE_ID_QUERY, {
+      owner: params.owner,
+      repo: params.repo,
+      number: params.number,
+    });
+    nodeId = idData.repository?.pullRequest?.id ?? '';
+    if (!nodeId) {
+      throw new GitHubApiError('PR の GraphQL ID を取得できませんでした。', 'not-found', 404);
+    }
+  }
+
+  try {
+    if (params.draft) {
+      const data = await githubGraphql<{
+        convertPullRequestToDraft?: { pullRequest?: { isDraft?: boolean } | null } | null;
+      }>(token, CONVERT_PR_TO_DRAFT_MUTATION, { pullRequestId: nodeId });
+      return {
+        draft: data.convertPullRequestToDraft?.pullRequest?.isDraft ?? true,
+        pullRequestNodeId: nodeId,
+      };
+    }
+    const data = await githubGraphql<{
+      markPullRequestReadyForReview?: { pullRequest?: { isDraft?: boolean } | null } | null;
+    }>(token, MARK_PR_READY_FOR_REVIEW_MUTATION, { pullRequestId: nodeId });
+    return {
+      draft: data.markPullRequestReadyForReview?.pullRequest?.isDraft ?? false,
+      pullRequestNodeId: nodeId,
+    };
+  } catch (err) {
+    if (err instanceof GitHubApiError && err.status === 403) {
+      throw new GitHubApiError(
+        'Draft 状態を変更する権限がありません。トークンの権限やリポジトリ権限を確認してください。',
+        'api',
+        403,
+      );
+    }
+    throw err;
+  }
+}
+
 export async function updatePullRequestState(
   token: string,
   owner: string,
