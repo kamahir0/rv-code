@@ -1,0 +1,23 @@
+[
+  {
+    "file": "src/components/FileIcon.tsx",
+    "from": "if (ext in EXT_MAP) return EXT_MAP[ext];",
+    "to": "if (ext in EXT_MAP && false) return EXT_MAP[ext];",
+    "test": "maps unity common and fallback file icons",
+    "confirmed": "5ab4f8cac84b"
+  },
+  {
+    "file": "src/lib/storage.ts",
+    "from": "return Math.round(Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, num)));",
+    "to": "return DEFAULT_SIDEBAR_WIDTH;",
+    "test": "resizes resets and persists sidebar width",
+    "confirmed": "327b7955862e"
+  },
+  {
+    "file": "src/App.tsx",
+    "from": "{!overviewOpen && openTabs.length === 0 ? (",
+    "to": "{false ? (",
+    "test": "shows watermark and shortcuts when all tabs are closed",
+    "confirmed": "0d03582c3337"
+  }
+]

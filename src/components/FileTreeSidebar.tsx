@@ -8,9 +8,10 @@ import {
   toggleSelectedExtension,
   type TreeNode,
 } from '../lib/fileTree';
+import { FileIcon } from './FileIcon';
 import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconClose, IconSearch } from './Icons';
 
-export type FileFilterMode = 'all' | 'unreviewed' | 'flagged' | 'tests';
+export type FileFilterMode = 'all' | 'unreviewed' | 'tests';
 
 interface FileTreeSidebarProps {
   hasActivePr: boolean;
@@ -29,6 +30,7 @@ interface FileTreeSidebarProps {
   onToggleViewed: (filename: string) => void;
   onSetFilesViewed: (filenames: string[], isViewed: boolean) => void;
   onOpenPrList: () => void;
+  onOpenOverview?: () => void;
   onCloseDrawer: () => void;
 }
 
@@ -68,6 +70,7 @@ export function FileTreeSidebar({
   onToggleViewed,
   onSetFilesViewed,
   onOpenPrList,
+  onOpenOverview,
   onCloseDrawer,
 }: FileTreeSidebarProps) {
   const [filterMode, setFilterMode] = useState<FileFilterMode>('all');
@@ -157,7 +160,6 @@ export function FileTreeSidebar({
       const analysis = analyses.get(file.filename);
       if (hideGenerated && analysis?.isNoise) return false;
       if (filterMode === 'unreviewed' && viewedSet.has(file.filename)) return false;
-      if (filterMode === 'flagged' && (!analysis || analysis.risks.length === 0)) return false;
       if (filterMode === 'tests' && analysis?.category !== 'test') return false;
       if (q && !file.filename.toLowerCase().includes(q)) return false;
       return true;
@@ -175,10 +177,6 @@ export function FileTreeSidebar({
     [filteredFiles, isSearching, viewMode],
   );
 
-  const flaggedCount = useMemo(
-    () => files.filter((f) => (analyses.get(f.filename)?.risks.length ?? 0) > 0).length,
-    [analyses, files],
-  );
   const generatedCount = useMemo(
     () => files.filter((f) => analyses.get(f.filename)?.isNoise).length,
     [analyses, files],
@@ -214,11 +212,9 @@ export function FileTreeSidebar({
 
   function renderFileRow(file: PrFile, showDir: boolean, depth = 0) {
     const { dir, name } = splitPath(file.filename);
-    const analysis = analyses.get(file.filename);
     const badge = statusMeta(file.status);
     const active = activeFile === file.filename;
     const viewed = viewedSet.has(file.filename);
-    const highestRisk = analysis?.risks[0];
 
     return (
       <div
@@ -232,18 +228,12 @@ export function FileTreeSidebar({
           className="dc-file-main-btn"
           onClick={() => onSelectFile(file.filename)}
         >
+          <FileIcon filename={file.filename} size={14} />
           <span className={`dc-status-letter ${badge.cls}`}>{badge.letter}</span>
           <span className="dc-file-text">
             <span className="dc-file-name">{name}</span>
             {showDir && dir && <span className="dc-file-dir">{dir}</span>}
           </span>
-          {highestRisk && (
-            <span
-              className={`dc-risk-dot is-${highestRisk.severity}`}
-              title={analysis?.risks.map((r) => r.label).join(' / ')}
-              aria-label={`リスク: ${highestRisk.label}`}
-            />
-          )}
           <span className="dc-diff-stats tabular-nums" style={{ fontSize: 10.5, flexShrink: 0 }}>
             {file.additions > 0 && <span className="dc-stat-add">+{file.additions}</span>}
             {file.deletions > 0 && <span className="dc-stat-del">-{file.deletions}</span>}
@@ -316,6 +306,17 @@ export function FileTreeSidebar({
       <div className="dc-sidebar-header">
         <span className="dc-sidebar-title">Changed Files</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {hasActivePr && onOpenOverview && (
+            <button
+              type="button"
+              className="dc-chip"
+              style={{ minHeight: 28, padding: '0 8px' }}
+              onClick={onOpenOverview}
+              title="PR 概要（Overview）を開く"
+            >
+              Overview
+            </button>
+          )}
           {hasActivePr && !isSearching && (
             <button
               type="button"
@@ -400,14 +401,6 @@ export function FileTreeSidebar({
                   onClick={() => setFilterMode('unreviewed')}
                 >
                   未確認
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filterMode === 'flagged'}
-                  className={`dc-filter-seg-btn ${filterMode === 'flagged' ? 'is-active' : ''}`}
-                  onClick={() => setFilterMode('flagged')}
-                >
-                  リスク {flaggedCount}
                 </button>
                 <button
                   type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { DiffMode, PrFile } from '../types/github';
+import { FileIcon } from './FileIcon';
 import {
   IconCheck,
   IconChevronDown,
@@ -12,6 +13,7 @@ import {
 export const OVERVIEW_TAB = '__overview__';
 
 interface EditorTabBarProps {
+  overviewOpen: boolean;
   openTabs: string[];
   activeTab: string;
   files: PrFile[];
@@ -52,6 +54,7 @@ function statusLetter(status: PrFile['status']): { letter: string; cls: string }
 }
 
 export function EditorTabBar({
+  overviewOpen,
   openTabs,
   activeTab,
   files,
@@ -130,16 +133,28 @@ export function EditorTabBar({
   return (
     <div className="dc-tabbar">
       <div className="dc-tabbar-tabs" role="tablist" aria-label="開いているタブ">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === OVERVIEW_TAB}
-          className={`dc-tab ${activeTab === OVERVIEW_TAB ? 'is-active' : ''}`}
-          onClick={() => onSelectTab(OVERVIEW_TAB)}
-        >
-          <IconPullRequest size={13} />
-          <span>{isPhone ? '概要' : 'Overview'}</span>
-        </button>
+        {overviewOpen && (
+          <div className={`dc-tab ${activeTab === OVERVIEW_TAB ? 'is-active' : ''}`}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === OVERVIEW_TAB}
+              className="dc-tab-select-btn"
+              onClick={() => onSelectTab(OVERVIEW_TAB)}
+            >
+              <IconPullRequest size={13} />
+              <span>{isPhone ? '概要' : 'Overview'}</span>
+            </button>
+            <button
+              type="button"
+              className="dc-tab-close"
+              aria-label="Overview タブを閉じる"
+              onClick={() => onCloseTab(OVERVIEW_TAB)}
+            >
+              <IconClose size={12} />
+            </button>
+          </div>
+        )}
 
         {openTabs.map((filename) => {
           const file = fileMap.get(filename);
@@ -155,6 +170,7 @@ export function EditorTabBar({
                 className="dc-tab-select-btn"
                 onClick={() => onSelectTab(filename)}
               >
+                <FileIcon filename={filename} size={13} />
                 {badge && <span className={`dc-status-letter ${badge.cls}`}>{badge.letter}</span>}
                 <span className="dc-tab-name">{fileBasename(filename)}</span>
                 {viewed && (

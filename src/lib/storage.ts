@@ -19,6 +19,17 @@ const KEYS = {
   prCache: 'diffcode.prCache',
 } as const;
 
+export const DEFAULT_SIDEBAR_WIDTH = 284;
+export const MIN_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 520;
+
+export function clampSidebarWidth(value: unknown): number {
+  const num = typeof value === 'number' && Number.isFinite(value) ? value : DEFAULT_SIDEBAR_WIDTH;
+  // 200〜520px に収めて極端な幅での画面破綻を防ぐ。
+  // 経緯: polish-vscode-workbench-ux / テスト: resizes resets and persists sidebar width
+  return Math.round(Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, num)));
+}
+
 export const DEFAULT_PREFERENCES: EditorPreferences = {
   fontSize: 13,
   lineHeight: 1.55,
@@ -30,6 +41,7 @@ export const DEFAULT_PREFERENCES: EditorPreferences = {
   diffModeOverride: null,
   fileTreeView: 'tree',
   hideGenerated: false,
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
 };
 
 function safeGet(key: string): string | null {
@@ -103,7 +115,12 @@ export function loadPreferences(): EditorPreferences {
     typeof stored.wordWrapCustomized === 'boolean'
       ? stored.wordWrapCustomized
       : stored.wordWrap === true;
-  return { ...DEFAULT_PREFERENCES, ...stored, wordWrapCustomized };
+  return {
+    ...DEFAULT_PREFERENCES,
+    ...stored,
+    wordWrapCustomized,
+    sidebarWidth: clampSidebarWidth(stored.sidebarWidth),
+  };
 }
 
 export function savePreferences(prefs: EditorPreferences): void {

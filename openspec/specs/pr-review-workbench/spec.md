@@ -25,25 +25,6 @@ AI が作成した Pull Request を外出先でも効率的にレビューでき
 - **THEN** 次ページを順に辿り、全変更ファイルを結合して返す
 - **検証**: 自動 fetches all paginated pull request files
 
-### Requirement: AI 作成コード向けリスク解析とノイズ分離
-
-アプリは外部 LLM に依存せず差分テキストから決定的なリスク指標とファイル種別（source / test / config / generated）を MUST 算出・フィルタリングできる。（要件: C1）
-
-#### Scenario: ロックファイルや生成物を generated に分類する
-- **WHEN** `package-lock.json` や `dist/bundle.min.js` が変更ファイルに含まれる
-- **THEN** `generated` として分類され、ノイズ非表示フィルタで一覧から折りたためる
-- **検証**: 自動 classifies lockfiles and minified bundles as generated
-
-#### Scenario: テスト削除と型回避コメントをリスク検出する
-- **WHEN** テストファイルに削除行があり、別ファイルに `as any` や `@ts-ignore` や `TODO` が追加されている
-- **THEN** `test-deletion` および `type-or-lint-bypass` のリスクフラグが付与される
-- **検証**: 自動 detects test deletions and type bypass additions
-
-#### Scenario: リスク付きフィルタで要確認ファイルに絞り込める
-- **WHEN** ユーザーがファイルツリーで「リスク」フィルタを選択する
-- **THEN** リスクフラグのあるファイルのみが表示され、ロックファイル等のノイズは隠れる
-- **検証**: 自動 filters file tree by risk flags in ui
-
 ### Requirement: Viewed 進捗管理とインラインコメント・レビュー送信
 
 アプリは HEAD SHA 単位でファイルの Viewed 状態を永続化し、インラインコメント下書きとレビュー送信を MUST サポートする。（要件: C1, C6）
@@ -142,3 +123,58 @@ AI が作成した Pull Request を外出先でも効率的にレビューでき
 - **WHEN** 拡張子リストが開いている状態でキーボードショートカットからテーマモーダルを開いて Escape を押す
 - **THEN** テーマモーダルを優先して閉じ、拡張子リストを開いたままにする
 - **検証**: 自動 closes the theme dialog before a background extension list on Escape
+
+### Requirement: 生成物の分類とノイズ非表示
+
+アプリは外部 LLM に依存せず差分テキストからファイル種別（source / test / config / generated）を算出し、「生成物隠す」チェックボックスでノイズファイルを一覧から MUST 隠せる。独自の「AI レビュー要約」「要注意」「リスク」フィルタ・色ドット・リスクバッジは UI に表示しない。（要件: C1）
+
+#### Scenario: ロックファイルや生成物を generated に分類する
+- **WHEN** `package-lock.json` や `dist/bundle.min.js` が変更ファイルに含まれる
+- **THEN** `generated` として分類され、「生成物隠す」チェックボックスで一覧から隠せる
+- **検証**: 自動 classifies lockfiles and minified bundles as generated
+
+#### Scenario: テスト削除と型回避コメントをリスク検出する
+- **WHEN** テストファイルに削除行があり、別ファイルに `as any` や `@ts-ignore` や `TODO` が追加されている
+- **THEN** `aiRiskAnalyzer` は `test-deletion` および `type-or-lint-bypass` を返す（内部ロジック互換）
+- **検証**: 自動 detects test deletions and type bypass additions
+
+#### Scenario: UI に独自リスク表示を出さず、生成物隠すフィルタを維持する
+- **WHEN** PR を開いて Overview・Changed Files・差分ヘッダーを確認する
+- **THEN** 「AI レビュー要約」「要注意」「リスク」ボタン・色ドット・リスクバッジは表示されず、「生成物隠す」チェックボックスでロックファイル等を隠せる
+- **検証**: 自動 removes proprietary risk ui while keeping hide generated toggle
+
+### Requirement: モノクロシンボルロゴと空エディタ透かし背景
+
+アプリは `currentColor` に追従するモノクロシンボル SVG ロゴをアプリ内で使用し、PR 未選択時およびタブ全閉じ時のエディタ領域に VS Code 風の透かしロゴとショートカット案内を MUST 表示する。（要件: C2, C3）
+
+#### Scenario: タブをすべて閉じると透かしロゴとショートカット案内が表示される
+- **WHEN** ユーザーが Overview を含む開いているタブをすべて閉じる
+- **THEN** 透かしロゴと主要ショートカット案内、および Overview を開き直す導線が表示される
+- **検証**: 自動 shows watermark and shortcuts when all tabs are closed
+
+### Requirement: 拡張子ごとのファイルアイコン表示
+
+アプリは主要言語および Unity 系拡張子（`.cs`, `.unity`, `.prefab`, `.mat`, `.shader`, `.meta`, `.asset` 等）を軽量 SVG マップで識別表示し、未知拡張子は汎用アイコンへ MUST フォールバックする。（要件: C3）
+
+#### Scenario: 既知拡張子と Unity 拡張子・未知拡張子を識別する
+- **WHEN** `FileIcon` に `.cs`・`.unity`・`.prefab`・`.mat`・`.shader`・`.meta`・`.asset`・`.ts`・`.unknownext` を渡す
+- **THEN** 各拡張子に応じた `data-icon-kind` を持つ軽量 SVG が描画され、未知拡張子は `generic` にフォールバックする
+- **検証**: 自動 maps unity common and fallback file icons
+
+### Requirement: ブラウザ／PWA ショートカットとファイルクイックオープン
+
+アプリは `Cmd/Ctrl+P` でファイルクイックオープンを開き、`Cmd/Ctrl+W` / `Alt+W` / `w` で現在タブを閉じ、`[` / `]` / `Alt+ArrowLeft` / `Alt+ArrowRight` で開いているタブを MUST 切り替えられる。（要件: C2, C3）
+
+#### Scenario: ショートカットでクイックオープン・タブ切替・タブ閉じを実行できる
+- **WHEN** ユーザーが `Cmd/Ctrl+P` でファイルを開き、`[` / `]` でタブを切り替え、`Alt+W` または `w` でタブを閉じる
+- **THEN** 各操作が即座に反映され、入力欄フォーカス中は単キーショートカットが誤発火しない
+- **検証**: 自動 supports quick open tab cycling and tab close shortcuts
+
+### Requirement: サイドバー幅のドラッグリサイズ
+
+デスクトップ表示時、左ペイン（サイドバー）右端のドラッグハンドルで幅を `200px〜520px` の範囲で調整でき、ダブルクリックで標準幅（`284px`）にリセットし、幅を `localStorage` に MUST 保存する。（要件: C3）
+
+#### Scenario: サイドバー幅を調整・リセット・永続化できる
+- **WHEN** ユーザーがリサイズハンドルをドラッグまたはキーボード左右矢印で調整し、ダブルクリックする
+- **THEN** 幅が `200..520` にクランプされて保存され、ダブルクリックで `284px` に戻る
+- **検証**: 自動 resizes resets and persists sidebar width

@@ -13,10 +13,11 @@ interface BuiltinMeta {
   source: 'shiki' | 'local';
 }
 
-// All 17 official VS Code built-in themes (Dark+ first as the default).
+// All 17 official VS Code built-in themes plus Visual Studio 2019 Dark (Dark+ first as the default).
 const VSCODE_BUILTIN_LIST: BuiltinMeta[] = [
   { id: 'dark-plus', name: 'Dark+', baseType: 'dark', swatches: ['#1e1e1e', '#252526', '#007acc', '#569cd6', '#ce9178'], source: 'shiki' },
   { id: 'dark-modern', name: 'Dark Modern', baseType: 'dark', swatches: ['#1f1f1f', '#181818', '#0078d4', '#569cd6', '#dcdcaa'], source: 'local' },
+  { id: 'vs-2019-dark', name: 'Visual Studio 2019 Dark', baseType: 'dark', swatches: ['#1e1e1e', '#252526', '#007acc', '#d8a0df', '#d69d85'], source: 'local' },
   { id: 'light-plus', name: 'Light+', baseType: 'light', swatches: ['#ffffff', '#f3f3f3', '#007acc', '#0000ff', '#a31515'], source: 'shiki' },
   { id: 'light-modern', name: 'Light Modern', baseType: 'light', swatches: ['#ffffff', '#f8f8f8', '#005fb8', '#0000ff', '#008000'], source: 'local' },
   { id: 'dark-vs', name: 'Dark (Visual Studio)', baseType: 'dark', swatches: ['#1e1e1e', '#252526', '#007acc', '#569cd6', '#6a9955'], source: 'local' },
@@ -38,6 +39,7 @@ const BUILTIN_IDS = new Set(VSCODE_BUILTIN_LIST.map((t) => t.id));
 
 const LOCAL_THEME_LOADERS: Record<string, () => Promise<{ default: VscodeThemeJson }>> = {
   'dark-modern': () => import('../themes/builtin/dark-modern.json') as Promise<{ default: VscodeThemeJson }>,
+  'vs-2019-dark': () => import('../themes/builtin/vs-2019-dark.json') as Promise<{ default: VscodeThemeJson }>,
   'light-modern': () => import('../themes/builtin/light-modern.json') as Promise<{ default: VscodeThemeJson }>,
   'dark-vs': () => import('../themes/builtin/dark-vs.json') as Promise<{ default: VscodeThemeJson }>,
   'light-vs': () => import('../themes/builtin/light-vs.json') as Promise<{ default: VscodeThemeJson }>,

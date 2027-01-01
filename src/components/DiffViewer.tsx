@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DiffHunk,
   DiffMode,
-  FileAnalysis,
   InlineWordSegment,
   PendingDraftComment,
   PrFile,
@@ -21,11 +20,9 @@ import { highlightCodeLines } from '../lib/highlighter';
 import { detectLanguage, languageDisplayLabel } from '../lib/langMap';
 import { InlineCommentThread } from './InlineCommentThread';
 import { OverviewRuler } from './OverviewRuler';
-import { IconWarning } from './Icons';
 
 interface DiffViewerProps {
   file: PrFile;
-  analysis?: FileAnalysis;
   theme: ThemeCatalogItem;
   diffMode: DiffMode;
   isPhone?: boolean;
@@ -133,7 +130,6 @@ function renderHighlightedLine(
 
 export function DiffViewer({
   file,
-  analysis,
   theme,
   diffMode,
   isPhone = false,
@@ -389,12 +385,6 @@ export function DiffViewer({
         </span>
         <span className="dc-diff-meta-dim dc-hide-compact">{languageDisplayLabel(lang)}</span>
         {fullFileLoading && <span className="dc-diff-meta-dim">全文読込中...</span>}
-        {analysis?.risks.map((risk) => (
-          <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>
-            <IconWarning size={11} />
-            <span>{risk.label}</span>
-          </span>
-        ))}
       </div>
 
       {file.isBinary ? (

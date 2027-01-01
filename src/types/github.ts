@@ -188,6 +188,7 @@ export interface EditorPreferences {
   diffModeOverride: DiffMode | null;
   fileTreeView: 'tree' | 'flat';
   hideGenerated: boolean;
+  sidebarWidth?: number;
 }
 
 export type DiffLineKind = 'context' | 'add' | 'del';

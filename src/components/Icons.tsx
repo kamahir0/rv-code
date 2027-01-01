@@ -174,14 +174,22 @@ export const IconSearch = (p: IconProps) => (
 );
 
 export const IconDiffLogo = ({ size = 16, className }: IconProps) => (
-  <img
-    src={`${import.meta.env.BASE_URL}icon.svg`}
+  <svg
     width={size}
     height={size}
+    viewBox="0 0 100 100"
+    fill="currentColor"
+    fillRule="evenodd"
+    clipRule="evenodd"
     className={className}
-    alt=""
     aria-hidden="true"
-  />
+  >
+    <path d="M25 16h50c8.8 0 14 5.2 14 14v31c0 8.8-5.2 14-14 14H34.5L23.5 85c-1.8 1.6-4.5.3-4.5-2.1v-8.8C13.6 72.1 11 67.3 11 61V30c0-8.8 5.2-14 14-14ZM26 25a7.5 7.5 0 0 0 0 15h48a7.5 7.5 0 0 0 0-15H26Zm0 23a7.5 7.5 0 0 0 0 15h48a7.5 7.5 0 0 0 0-15H26Z" />
+    <rect x="21.5" y="30.6" width="11.5" height="3.8" rx="1.9" />
+    <rect x="38" y="29.4" width="38.5" height="6.2" rx="3.1" />
+    <path d="M27.25 49.4a1.9 1.9 0 0 1 1.9 1.9v2.3h2.3a1.9 1.9 0 1 1 0 3.8h-2.3v2.3a1.9 1.9 0 1 1-3.8 0v-2.3h-2.3a1.9 1.9 0 1 1 0-3.8h2.3v-2.3a1.9 1.9 0 0 1 1.9-1.9Z" />
+    <rect x="38" y="52.4" width="38.5" height="6.2" rx="3.1" />
+  </svg>
 );
 
 export const IconBranch = (p: IconProps) => (

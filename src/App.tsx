@@ -14,7 +14,8 @@ import type {
   PrSummary,
   ReviewEvent,
 } from './types/github';
-import { buildAiDiffDigest } from './lib/aiRiskAnalyzer';
+import { classifyFile } from './lib/aiRiskAnalyzer';
+import type { FileAnalysis } from './types/github';
 import { DEMO_FULL_FILES, DEMO_PRS, DEMO_USER } from './lib/demoData';
 import {
   createIssueComment,
@@ -28,6 +29,10 @@ import {
 } from './lib/githubApi';
 import { shouldProbeAuthServer } from './lib/pwaPaths';
 import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  clampSidebarWidth,
   clearCachedPrs,
   listCachedPrKeys,
   loadAuthSession,
@@ -52,9 +57,11 @@ import { CommentsSidebar } from './components/CommentsSidebar';
 import { CommuteNavBar } from './components/CommuteNavBar';
 import { DiffViewer } from './components/DiffViewer';
 import { EditorTabBar, OVERVIEW_TAB } from './components/EditorTabBar';
+import { EditorWatermark } from './components/EditorWatermark';
 import { FileTreeSidebar } from './components/FileTreeSidebar';
 import { PrListSidebar } from './components/PrListSidebar';
 import { PrOverview } from './components/PrOverview';
+import { QuickOpenModal } from './components/QuickOpenModal';
 import { ReviewSubmitModal } from './components/ReviewSubmitModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ThemePickerModal } from './components/ThemePickerModal';
@@ -121,6 +128,7 @@ export function App() {
   );
   const [cachedPrCount, setCachedPrCount] = useState(() => listCachedPrKeys().length);
 
+  const [overviewOpen, setOverviewOpen] = useState(true);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeEditorTab, setActiveEditorTab] = useState<string>(OVERVIEW_TAB);
   const [viewedFiles, setViewedFiles] = useState<string[]>([]);
@@ -129,8 +137,17 @@ export function App() {
 
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [themePickerInstant, setThemePickerInstant] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
+    clampSidebarWidth(loadPreferences().sidebarWidth),
+  );
+  const sidebarWidthRef = useRef(sidebarWidth);
+  useEffect(() => {
+    sidebarWidthRef.current = sidebarWidth;
+  }, [sidebarWidth]);
+  const resizerDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null);
   const [jumpTarget, setJumpTarget] = useState<{ line: number; side: 'LEFT' | 'RIGHT'; token: number } | null>(null);
   const [hunkCount, setHunkCount] = useState(0);
   const [currentHunkIndex, setCurrentHunkIndex] = useState(-1);
@@ -293,6 +310,7 @@ export function App() {
       const scope = viewedScopeKey(pr.owner, pr.repo, pr.number, pr.headSha);
       setViewedFiles(loadViewedFiles(scope));
       setDrafts(loadDraftComments(prBaseKey(pr.owner, pr.repo, pr.number)));
+      setOverviewOpen(true);
       setOpenTabs(pr.files[0] ? [pr.files[0].filename] : []);
       setActiveEditorTab(OVERVIEW_TAB);
       setSelectedExtensions([]);
@@ -435,6 +453,7 @@ export function App() {
     setSelectedRepo(null);
     setPrs([]);
     setRepos([]);
+    setOverviewOpen(true);
     setOpenTabs([]);
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
@@ -456,10 +475,20 @@ export function App() {
     setSelectedRepo({ owner, repo });
   }, []);
 
-  const { analyses, digest } = useMemo(
-    () => buildAiDiffDigest(activePr?.files ?? []),
-    [activePr?.files],
-  );
+  // 変更ファイル一覧と QuickOpen 用の分類結果（生成物・テストのみ使用）。
+  const analyses = useMemo(() => {
+    const map = new Map<string, FileAnalysis>();
+    for (const file of activePr?.files ?? []) {
+      const category = classifyFile(file.filename, file.patch);
+      map.set(file.filename, {
+        filename: file.filename,
+        category,
+        risks: [],
+        isNoise: category === 'generated',
+      });
+    }
+    return map;
+  }, [activePr?.files]);
 
   const viewedSet = useMemo(() => new Set(viewedFiles), [viewedFiles]);
 
@@ -507,17 +536,49 @@ export function App() {
     [isDrawer],
   );
 
+  const handleSelectTab = useCallback((tab: string) => {
+    if (tab === OVERVIEW_TAB) setOverviewOpen(true);
+    setActiveEditorTab(tab);
+  }, []);
+
   const handleCloseTab = useCallback(
-    (filename: string) => {
+    (tab: string) => {
+      if (tab === OVERVIEW_TAB) {
+        setOverviewOpen(false);
+        if (activeEditorTab === OVERVIEW_TAB) {
+          setActiveEditorTab(openTabs[0] ?? '');
+        }
+        return;
+      }
       setOpenTabs((prev) => {
-        const next = prev.filter((t) => t !== filename);
-        if (activeEditorTab === filename) {
-          setActiveEditorTab(next[next.length - 1] ?? OVERVIEW_TAB);
+        const idx = prev.indexOf(tab);
+        const next = prev.filter((t) => t !== tab);
+        if (activeEditorTab === tab) {
+          const fallback = next[idx] ?? next[idx - 1] ?? (overviewOpen ? OVERVIEW_TAB : '');
+          setActiveEditorTab(fallback);
         }
         return next;
       });
     },
-    [activeEditorTab],
+    [activeEditorTab, openTabs, overviewOpen],
+  );
+
+  const handleCloseActiveTab = useCallback(() => {
+    if (!activePr) return;
+    if (!activeEditorTab) return;
+    handleCloseTab(activeEditorTab);
+  }, [activeEditorTab, activePr, handleCloseTab]);
+
+  const handleCycleTab = useCallback(
+    (delta: 1 | -1) => {
+      const sequence = [...(overviewOpen ? [OVERVIEW_TAB] : []), ...openTabs];
+      if (sequence.length <= 1) return;
+      const cur = sequence.indexOf(activeEditorTab);
+      const base = cur < 0 ? 0 : cur;
+      const next = sequence[(base + delta + sequence.length) % sequence.length];
+      setActiveEditorTab(next);
+    },
+    [activeEditorTab, openTabs, overviewOpen],
   );
 
   const setFileViewed = useCallback(
@@ -814,14 +875,39 @@ export function App() {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !themePickerOpen && !settingsOpen && !reviewModalOpen) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && !themePickerOpen && !settingsOpen && !reviewModalOpen) {
+        if (activePr) {
+          e.preventDefault();
+          setQuickOpenOpen((prev) => !prev);
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
         e.preventDefault();
         if (session) setSidebarOpen((prev) => !prev);
         return;
       }
 
+      if (!inEditable && ((e.ctrlKey || e.metaKey) || e.altKey) && (e.key.toLowerCase() === 'w' || e.code === 'KeyW') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
+        if (activePr) {
+          e.preventDefault();
+          handleCloseActiveTab();
+        }
+        return;
+      }
+
+      if (!inEditable && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
+        if (activePr) {
+          e.preventDefault();
+          handleCycleTab(e.key === 'ArrowRight' ? 1 : -1);
+        }
+        return;
+      }
+
       if (e.key === 'Escape') {
-        if (themePickerOpen) setThemePickerOpen(false);
+        if (quickOpenOpen) setQuickOpenOpen(false);
+        else if (themePickerOpen) setThemePickerOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (reviewModalOpen) setReviewModalOpen(false);
         else if (isDrawer && sidebarOpen) setSidebarOpen(false);
@@ -829,13 +915,22 @@ export function App() {
       }
 
       if (inEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (reviewModalOpen || settingsOpen) return;
+      if (reviewModalOpen || settingsOpen || quickOpenOpen) return;
 
       if (e.key === 't') {
         e.preventDefault();
         setToast(null);
         setThemePickerInstant(true);
         setThemePickerOpen((prev) => !prev);
+      } else if (e.key === 'w' && activePr && !themePickerOpen) {
+        e.preventDefault();
+        handleCloseActiveTab();
+      } else if (e.key === '[' && activePr && !themePickerOpen) {
+        e.preventDefault();
+        handleCycleTab(-1);
+      } else if (e.key === ']' && activePr && !themePickerOpen) {
+        e.preventDefault();
+        handleCycleTab(1);
       } else if (e.key === 's' && activeFile && !themePickerOpen) {
         e.preventDefault();
         handleToggleDiffMode();
@@ -856,10 +951,13 @@ export function App() {
   }, [
     activeFile,
     activePr,
+    handleCloseActiveTab,
+    handleCycleTab,
     handleJumpHunk,
     handleToggleDiffMode,
     handleViewedAndNext,
     isDrawer,
+    quickOpenOpen,
     reviewModalOpen,
     session,
     sidebarOpen,
@@ -948,6 +1046,67 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    return () => {
+      document.body.classList.remove('dc-is-resizing');
+    };
+  }, []);
+
+  const commitSidebarWidth = useCallback(
+    (nextWidth: number) => {
+      const clamped = clampSidebarWidth(nextWidth);
+      setSidebarWidth(clamped);
+      updatePreferences({ ...preferences, sidebarWidth: clamped });
+    },
+    [preferences, updatePreferences],
+  );
+
+  function handleResizerPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (isDrawer) return;
+    e.preventDefault();
+    resizerDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startWidth: sidebarWidthRef.current,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    document.body.classList.add('dc-is-resizing');
+  }
+
+  function handleResizerPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = resizerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const clamped = clampSidebarWidth(drag.startWidth + (e.clientX - drag.startX));
+    setSidebarWidth(clamped);
+  }
+
+  function handleResizerPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const drag = resizerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    resizerDragRef.current = null;
+    document.body.classList.remove('dc-is-resizing');
+    const delta = e.clientX - drag.startX;
+    if (Math.abs(delta) > 0) {
+      commitSidebarWidth(drag.startWidth + delta);
+    }
+  }
+
+  function handleResizerKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      commitSidebarWidth(sidebarWidthRef.current - 16);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      commitSidebarWidth(sidebarWidthRef.current + 16);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      commitSidebarWidth(MIN_SIDEBAR_WIDTH);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      commitSidebarWidth(MAX_SIDEBAR_WIDTH);
+    }
+  }
+
   return (
     <div className={`dc-shell is-${layoutMode}`}>
       <TitleBar
@@ -1011,6 +1170,7 @@ export function App() {
           <aside
             ref={drawerRef}
             className={`dc-sidebar ${isDrawer ? 'is-drawer' : ''}`}
+            style={!isDrawer ? { width: sidebarWidth } : undefined}
             aria-label="サイドバー"
             onPointerDown={handleDrawerPointerDown}
             onPointerMove={handleDrawerPointerMove}
@@ -1062,6 +1222,11 @@ export function App() {
                 onToggleViewed={handleToggleViewed}
                 onSetFilesViewed={handleSetFilesViewed}
                 onOpenPrList={() => setSidebarTab('prs')}
+                onOpenOverview={() => {
+                  setOverviewOpen(true);
+                  setActiveEditorTab(OVERVIEW_TAB);
+                  if (isDrawer) setSidebarOpen(false);
+                }}
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
             )}
@@ -1076,6 +1241,25 @@ export function App() {
                 onOpenReviewModal={() => setReviewModalOpen(true)}
                 onOpenPrList={() => setSidebarTab('prs')}
                 onCloseDrawer={() => setSidebarOpen(false)}
+              />
+            )}
+            {!isDrawer && (
+              <div
+                className="dc-sidebar-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="サイドバーの幅を調整"
+                aria-valuemin={MIN_SIDEBAR_WIDTH}
+                aria-valuemax={MAX_SIDEBAR_WIDTH}
+                aria-valuenow={sidebarWidth}
+                tabIndex={0}
+                title="ドラッグで幅調整 / ダブルクリックでリセット"
+                onPointerDown={handleResizerPointerDown}
+                onPointerMove={handleResizerPointerMove}
+                onPointerUp={handleResizerPointerEnd}
+                onPointerCancel={handleResizerPointerEnd}
+                onDoubleClick={() => commitSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+                onKeyDown={handleResizerKeyDown}
               />
             )}
           </aside>
@@ -1106,37 +1290,25 @@ export function App() {
             </div>
           ) : !activePr ? (
             <div className="dc-editor-content">
-              <div className="dc-empty-state" style={{ paddingTop: 72 }}>
-                {prLoading ? (
+              {prLoading ? (
+                <div className="dc-empty-state" style={{ paddingTop: 72 }}>
                   <span>Pull Request を読み込み中...</span>
-                ) : (
-                  <>
-                    <h2 style={{ margin: 0, color: 'var(--vsc-editor-fg)', textWrap: 'balance' }}>
-                      Pull Request を選択してください
-                    </h2>
-                    <span>
-                      {isPhone
-                        ? '下部の「PR」タブから一覧を選ぶか、URL / '
-                        : 'サイドバーの Pull Requests から一覧を選ぶか、URL / '}
-                      <code>owner/repo#番号</code> で開けます。
-                    </span>
-                    <button
-                      type="button"
-                      className="dc-btn-primary"
-                      onClick={() => {
-                        setSidebarTab('prs');
-                        setSidebarOpen(true);
-                      }}
-                    >
-                      PR 一覧を開く
-                    </button>
-                  </>
-                )}
-              </div>
+                </div>
+              ) : (
+                <EditorWatermark
+                  mode="no-pr"
+                  isPhone={isPhone}
+                  onPrimaryAction={() => {
+                    setSidebarTab('prs');
+                    setSidebarOpen(true);
+                  }}
+                />
+              )}
             </div>
           ) : (
             <>
               <EditorTabBar
+                overviewOpen={overviewOpen}
                 openTabs={openTabs}
                 activeTab={activeEditorTab}
                 files={activePr.files}
@@ -1150,7 +1322,7 @@ export function App() {
                 fullFileDiff={preferences.fullFileDiff ?? true}
                 wordWrap={effectiveWordWrap}
                 ignoreWhitespace={preferences.ignoreWhitespace}
-                onSelectTab={setActiveEditorTab}
+                onSelectTab={handleSelectTab}
                 onCloseTab={handleCloseTab}
                 onChangeDiffMode={handleChangeDiffMode}
                 onToggleFullFileDiff={() =>
@@ -1175,17 +1347,27 @@ export function App() {
               />
 
               <div className="dc-editor-content">
-                {activeEditorTab === OVERVIEW_TAB || !activeFile ? (
+                {/* Overview を含む全タブを閉じたときのみ透かしとショートカット案内を出す。 */}
+                {/* 経緯: polish-vscode-workbench-ux / テスト: shows watermark and shortcuts when all tabs are closed */}
+                {!overviewOpen && openTabs.length === 0 ? (
+                  <EditorWatermark
+                    mode="no-tabs"
+                    isPhone={isPhone}
+                    onPrimaryAction={() => {
+                      setOverviewOpen(true);
+                      setActiveEditorTab(OVERVIEW_TAB);
+                    }}
+                    onSecondaryAction={() => setQuickOpenOpen(true)}
+                  />
+                ) : activeEditorTab === OVERVIEW_TAB || !activeFile ? (
                   <PrOverview
                     pr={activePr}
-                    digest={digest}
                     onOpenFile={handleSelectFile}
                     onAddIssueComment={handleAddIssueComment}
                   />
                 ) : (
                   <DiffViewer
                     file={activeFile}
-                    analysis={analyses.get(activeFile.filename)}
                     theme={activeTheme}
                     diffMode={diffMode}
                     isPhone={isPhone}
@@ -1287,6 +1469,20 @@ export function App() {
         onRemoveCustomTheme={removeCustomTheme}
         onClose={() => setThemePickerOpen(false)}
       />
+
+      {activePr && (
+        <QuickOpenModal
+          open={quickOpenOpen && !themePickerOpen && !settingsOpen && !reviewModalOpen}
+          files={activePr.files}
+          viewedSet={viewedSet}
+          onSelectFile={handleSelectFile}
+          onOpenOverview={() => {
+            setOverviewOpen(true);
+            setActiveEditorTab(OVERVIEW_TAB);
+          }}
+          onClose={() => setQuickOpenOpen(false)}
+        />
+      )}
 
       {activePr && (
         <ReviewSubmitModal

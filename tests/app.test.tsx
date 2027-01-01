@@ -25,7 +25,8 @@ describe('DiffCode app', () => {
 
   test('opens demo workspace with sample pull requests', async () => {
     await enterDemo();
-    expect(screen.getByText('AI レビュー要約（ローカル差分解析）')).toBeInTheDocument();
+    expect(screen.queryByText('AI レビュー要約（ローカル差分解析）')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '説明' })).toBeInTheDocument();
     expect(document.documentElement.dataset.themeId).toBe('dark-plus');
   });
 
@@ -34,17 +35,91 @@ describe('DiffCode app', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pull Requests' }));
     const pyPr = await screen.findByText('refactor: stream embeddings batching with asyncio semaphore');
     fireEvent.click(pyPr);
-    await screen.findByText('pipeline/embedder.py');
+    await screen.findByRole('heading', {
+      name: 'refactor: stream embeddings batching with asyncio semaphore',
+    });
+    expect(screen.getByRole('tab', { name: /embedder\.py/ })).toBeInTheDocument();
   });
 
-  test('filters file tree by risk flags in ui', async () => {
+  test('removes proprietary risk ui while keeping hide generated toggle', async () => {
+    await enterDemo();
+    expect(screen.queryByText('AI レビュー要約（ローカル差分解析）')).not.toBeInTheDocument();
+    expect(screen.queryByText('要注意')).not.toBeInTheDocument();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByRole('button', { name: /絞り込み/ }));
+    expect(sidebar.queryByRole('button', { name: /リスク/ })).not.toBeInTheDocument();
+    const hideGen = sidebar.getByRole('checkbox', { name: /生成物隠す/ });
+    expect(sidebar.getByText('package-lock.json')).toBeInTheDocument();
+    fireEvent.click(hideGen);
+    expect(sidebar.queryByText('package-lock.json')).not.toBeInTheDocument();
+  });
+
+  test('shows watermark and shortcuts when all tabs are closed', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: /Overview タブを閉じる/ }));
+    const fileClose = screen.getByRole('button', { name: /タブを閉じる/ });
+    fireEvent.click(fileClose);
+    expect(await screen.findByText('開いているタブがありません')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '開いているタブはありません' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Overview を開く' })).toBeInTheDocument();
+  });
+
+  test('supports quick open tab cycling and tab close shortcuts', async () => {
+    await enterDemo();
+    // Open Quick Open with Cmd/Ctrl+P and open a file
+    fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 'ファイルをクイックオープン' });
+    const input = within(dialog).getByRole('searchbox', { name: 'ファイル検索' });
+    fireEvent.change(input, { target: { value: 'package.json' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'ファイルをクイックオープン' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('tab', { name: /package\.json/ })).toHaveAttribute('aria-selected', 'true');
+
+    // Single-key w and Alt+ArrowLeft must not fire inside inputs
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByRole('button', { name: /絞り込み/ }));
+    const search = sidebar.getByRole('searchbox', { name: 'ファイル名・パスで検索' });
+    fireEvent.keyDown(search, { key: 'w' });
+    fireEvent.keyDown(search, { key: 'ArrowLeft', altKey: true });
+    expect(screen.getByRole('tab', { name: /package\.json/ })).toHaveAttribute('aria-selected', 'true');
+
+    // Cycle tabs with [ and ]
+    fireEvent.keyDown(window, { key: '[' });
+    expect(screen.getByRole('tab', { name: /package\.json/ })).toHaveAttribute('aria-selected', 'false');
+    fireEvent.keyDown(window, { key: ']' });
+    expect(screen.getByRole('tab', { name: /package\.json/ })).toHaveAttribute('aria-selected', 'true');
+
+    // Close active tab with macOS Option+W (key may be '∑', code is 'KeyW')
+    fireEvent.keyDown(window, { key: '∑', code: 'KeyW', altKey: true });
+    expect(screen.queryByRole('tab', { name: /package\.json/ })).not.toBeInTheDocument();
+
+    // Closing Overview while another tab is still open can be recovered via sidebar Overview button
+    fireEvent.click(screen.getByRole('button', { name: /Overview タブを閉じる/ }));
+    expect(screen.queryByRole('tab', { name: /Overview/ })).not.toBeInTheDocument();
+    fireEvent.click(sidebar.getByRole('button', { name: 'Overview' }));
+    expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('resizes resets and persists sidebar width', async () => {
     await enterDemo();
     const sidebar = screen.getByLabelText('サイドバー');
-    fireEvent.click(within(sidebar).getByRole('button', { name: /絞り込み/ }));
-    const riskFilterBtn = await within(sidebar).findByRole('button', { name: /リスク \d+/ });
-    fireEvent.click(riskFilterBtn);
-    expect(within(sidebar).getByText('tokenRefresh.ts')).toBeInTheDocument();
-    expect(within(sidebar).queryByText('package-lock.json')).not.toBeInTheDocument();
+    const resizer = screen.getByRole('separator', { name: 'サイドバーの幅を調整' });
+    expect(resizer).toHaveAttribute('aria-valuenow', '284');
+
+    fireEvent.keyDown(resizer, { key: 'ArrowRight' });
+    expect(resizer).toHaveAttribute('aria-valuenow', '300');
+    expect(sidebar).toHaveStyle({ width: '300px' });
+
+    fireEvent.keyDown(resizer, { key: 'End' });
+    expect(resizer).toHaveAttribute('aria-valuenow', '520');
+    fireEvent.keyDown(resizer, { key: 'Home' });
+    expect(resizer).toHaveAttribute('aria-valuenow', '200');
+
+    fireEvent.doubleClick(resizer);
+    expect(resizer).toHaveAttribute('aria-valuenow', '284');
+    expect(JSON.parse(window.localStorage.getItem('diffcode.preferences') ?? '{}').sidebarWidth).toBe(284);
   });
 
   test('shows file search results regardless of collapsed folders', async () => {

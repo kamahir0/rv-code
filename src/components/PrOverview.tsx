@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import type { AiDiffDigest, PrDetail } from '../types/github';
+import type { PrDetail } from '../types/github';
 import { MarkdownView } from './MarkdownView';
 import { IconArrowRight, IconBranch, IconCheck, IconExternal, IconWarning } from './Icons';
 
 interface PrOverviewProps {
   pr: PrDetail;
-  digest: AiDiffDigest;
   onOpenFile: (filename: string) => void;
   onAddIssueComment: (body: string) => Promise<void>;
 }
 
-export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOverviewProps) {
+export function PrOverview({ pr, onOpenFile, onAddIssueComment }: PrOverviewProps) {
   const [commentBody, setCommentBody] = useState('');
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -90,42 +89,6 @@ export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOver
           )}
         </div>
       </header>
-
-      <section className="dc-overview-section">
-        <h3>AI レビュー要約（ローカル差分解析）</h3>
-        <div className="dc-digest-inline tabular-nums">
-          <span>ソース <strong>{digest.sourceCount}</strong></span>
-          <span>テスト <strong>{digest.testCount}</strong></span>
-          <span>設定・依存 <strong>{digest.configCount}</strong></span>
-          <span>生成物 <strong>{digest.generatedCount}</strong></span>
-          <span className={digest.flaggedFileCount > 0 ? 'is-warn' : undefined}>
-            要注意 <strong>{digest.flaggedFileCount}</strong>
-          </span>
-        </div>
-
-        {digest.topFlags.length > 0 && (
-          <div className="dc-flag-list">
-            {digest.topFlags.slice(0, 8).map((entry, idx) => (
-              <button
-                key={`${entry.filename}-${entry.flag.kind}-${idx}`}
-                type="button"
-                className="dc-flag-btn"
-                onClick={() => onOpenFile(entry.filename)}
-              >
-                <span className="dc-flag-main">
-                  <span className={`dc-risk-pill is-${entry.flag.severity}`}>
-                    <IconWarning size={12} />
-                    <span>{entry.flag.label}</span>
-                  </span>
-                  <span className="dc-flag-file">{entry.filename}</span>
-                  <span className="dc-flag-detail">{entry.flag.detail}</span>
-                </span>
-                <IconArrowRight size={14} />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
 
       <section className="dc-overview-section">
         <h3>説明</h3>
