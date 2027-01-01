@@ -6,11 +6,14 @@ interface CommuteNavBarProps {
   canNextFile: boolean;
   hasOtherUnviewed: boolean;
   isCurrentViewed: boolean;
-  hunkCount: number;
+  canPrevHunk: boolean;
+  canNextHunk: boolean;
+  hunkPositionLabel: string | null;
   onPrevHunk: () => void;
   onNextHunk: () => void;
   onPrevFile: () => void;
   onViewedAndNext: () => void;
+  onOpenReviewModal: () => void;
 }
 
 export function CommuteNavBar({
@@ -19,24 +22,34 @@ export function CommuteNavBar({
   canNextFile,
   hasOtherUnviewed,
   isCurrentViewed,
-  hunkCount,
+  canPrevHunk,
+  canNextHunk,
+  hunkPositionLabel,
   onPrevHunk,
   onNextHunk,
   onPrevFile,
   onViewedAndNext,
+  onOpenReviewModal,
 }: CommuteNavBarProps) {
   if (!visible) return null;
 
   const canAdvance = canNextFile || hasOtherUnviewed;
-  const primaryLabel = isCurrentViewed
-    ? hasOtherUnviewed
-      ? '未確認へ'
-      : canNextFile
-        ? '次のファイル'
-        : '確認済み'
+  const allDoneHere = isCurrentViewed && !canAdvance;
+  const primaryLabel = allDoneHere
+    ? 'レビュー送信へ'
+    : isCurrentViewed
+      ? hasOtherUnviewed
+        ? '未確認へ'
+        : '次のファイル'
+      : canAdvance
+        ? '確認して次へ'
+        : '確認済みにする';
+
+  const primaryAriaLabel = allDoneHere
+    ? 'レビュー送信へ'
     : canAdvance
-      ? 'Viewed & Next'
-      : 'Mark Viewed';
+      ? '確認済みにして次のファイルへ'
+      : '確認済みにする';
 
   return (
     <div className="dc-commute-bar" role="toolbar" aria-label="移動中レビュー操作">
@@ -45,18 +58,23 @@ export function CommuteNavBar({
           type="button"
           className="dc-commute-btn"
           onClick={onPrevHunk}
-          disabled={hunkCount === 0}
+          disabled={!canPrevHunk}
           aria-label="前のハンクへ"
           title="前のハンク (k)"
         >
           <IconChevronUp size={16} />
           <span className="dc-hide-phone">前ハンク</span>
         </button>
+        {hunkPositionLabel && (
+          <span className="dc-commute-pos tabular-nums" aria-label="ハンク位置">
+            {hunkPositionLabel}
+          </span>
+        )}
         <button
           type="button"
           className="dc-commute-btn"
           onClick={onNextHunk}
-          disabled={hunkCount === 0}
+          disabled={!canNextHunk}
           aria-label="次のハンクへ"
           title="次のハンク (j)"
         >
@@ -79,9 +97,9 @@ export function CommuteNavBar({
         <button
           type="button"
           className="dc-commute-btn is-primary"
-          onClick={onViewedAndNext}
-          aria-label={canAdvance ? '確認済みにして次のファイルへ' : '確認済みにする'}
-          title="Viewed & Next (v)"
+          onClick={allDoneHere ? onOpenReviewModal : onViewedAndNext}
+          aria-label={primaryAriaLabel}
+          title={allDoneHere ? 'レビューを送信' : '確認して次へ (v)'}
         >
           <IconCheck size={15} />
           <span>{primaryLabel}</span>

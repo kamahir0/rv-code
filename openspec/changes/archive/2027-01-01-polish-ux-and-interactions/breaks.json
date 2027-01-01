@@ -1,0 +1,16 @@
+[
+  {
+    "file": "src/components/ReviewSubmitModal.tsx",
+    "from": "const requiresComment = event !== 'APPROVE' && !body.trim() && drafts.length === 0;",
+    "to": "const requiresComment = false;",
+    "test": "prevents empty comment or request changes review submission",
+    "confirmed": "f76412ce40fa"
+  },
+  {
+    "file": "src/components/PrListSidebar.tsx",
+    "from": "const repoFilter = normalizedFilter;",
+    "to": "const repoFilter = '';",
+    "test": "filters repositories and preserves repo tab breadcrumb on selection",
+    "confirmed": "ab380d1c603b"
+  }
+]

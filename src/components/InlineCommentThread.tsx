@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { PendingDraftComment, ReviewComment } from '../types/github';
 import { IconClose } from './Icons';
 
@@ -7,6 +6,8 @@ interface InlineCommentThreadProps {
   drafts: PendingDraftComment[];
   lineCode: string;
   composerOpen: boolean;
+  draftText: string;
+  onChangeDraftText: (next: string) => void;
   onSaveDraft: (body: string) => void;
   onDeleteDraft: (id: string) => void;
   onCancelComposer: () => void;
@@ -17,22 +18,21 @@ export function InlineCommentThread({
   drafts,
   lineCode,
   composerOpen,
+  draftText,
+  onChangeDraftText,
   onSaveDraft,
   onDeleteDraft,
   onCancelComposer,
 }: InlineCommentThreadProps) {
-  const [text, setText] = useState('');
-
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim()) return;
-    onSaveDraft(text.trim());
-    setText('');
+    if (!draftText.trim()) return;
+    onSaveDraft(draftText.trim());
   }
 
   function insertSuggestion() {
     const snippet = `\`\`\`suggestion\n${lineCode}\n\`\`\``;
-    setText((prev) => (prev ? `${prev}\n${snippet}` : snippet));
+    onChangeDraftText(draftText ? `${draftText}\n${snippet}` : snippet);
   }
 
   if (existing.length === 0 && drafts.length === 0 && !composerOpen) return null;
@@ -55,11 +55,11 @@ export function InlineCommentThread({
       {drafts.map((d) => (
         <div key={d.id} className="dc-inline-comment">
           <div className="dc-comment-meta">
-            <span className="dc-pending-badge">Pending</span>
+            <span className="dc-pending-badge">下書き</span>
             <span className="tabular-nums" style={{ fontFamily: 'var(--dc-font-mono)' }}>
               L{d.line} ({d.side})
             </span>
-            <span>ローカル下書き</span>
+            <span>ローカル保存</span>
             <button
               type="button"
               className="dc-tab-close"
@@ -78,8 +78,8 @@ export function InlineCommentThread({
         <form className="dc-composer" onSubmit={handleSave}>
           <textarea
             className="dc-textarea"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            value={draftText}
+            onChange={(e) => onChangeDraftText(e.target.value)}
             placeholder="この行へのレビューコメントを下書き..."
             aria-label="インラインコメント入力"
             autoFocus
@@ -92,7 +92,7 @@ export function InlineCommentThread({
               <button type="button" className="dc-btn-secondary" onClick={onCancelComposer}>
                 キャンセル
               </button>
-              <button type="submit" className="dc-btn-primary" disabled={!text.trim()}>
+              <button type="submit" className="dc-btn-primary" disabled={!draftText.trim()}>
                 下書きに追加
               </button>
             </div>

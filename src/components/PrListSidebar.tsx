@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GitHubRepoSummary, PrQueue, PrSummary } from '../types/github';
 import { parsePrInput } from '../lib/githubApi';
-import { IconClose, IconRefresh, IconSearch } from './Icons';
+import { IconArrowLeft, IconClose, IconRefresh, IconSearch } from './Icons';
 
 interface PrListSidebarProps {
   prs: PrSummary[];
   repos: GitHubRepoSummary[];
   activePrKey: string | null;
   queue: PrQueue;
+  selectedRepo: { owner: string; repo: string } | null;
   loading: boolean;
   error: string | null;
   isDemo: boolean;
   isDrawer: boolean;
   onChangeQueue: (q: PrQueue) => void;
   onSelectRepo: (owner: string, repo: string) => void;
+  onClearSelectedRepo: () => void;
   onSelectPr: (owner: string, repo: string, number: number) => void;
   onRefresh: () => void;
   onCloseDrawer: () => void;
@@ -31,12 +33,14 @@ export function PrListSidebar({
   repos,
   activePrKey,
   queue,
+  selectedRepo,
   loading,
   error,
   isDemo,
   isDrawer,
   onChangeQueue,
   onSelectRepo,
+  onClearSelectedRepo,
   onSelectPr,
   onRefresh,
   onCloseDrawer,
@@ -44,6 +48,10 @@ export function PrListSidebar({
   const [quickInput, setQuickInput] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+
+  useEffect(() => {
+    setFilter('');
+  }, [queue, selectedRepo?.owner, selectedRepo?.repo]);
 
   function handleQuickOpen(e: React.FormEvent) {
     e.preventDefault();
@@ -58,6 +66,19 @@ export function PrListSidebar({
   }
 
   const normalizedFilter = filter.trim().toLowerCase();
+  const showingRepoList = queue === 'repo' && !selectedRepo && !isDemo;
+
+  // リポジトリタブ表示中でも検索欄でリポジトリ名・説明を絞り込めるようにする。
+  // 経緯: polish-ux-and-interactions / テスト: filters repositories and preserves repo tab breadcrumb on selection
+  const repoFilter = normalizedFilter;
+  const visibleRepos = repoFilter
+    ? repos.filter(
+        (r) =>
+          r.fullName.toLowerCase().includes(repoFilter) ||
+          (r.description ?? '').toLowerCase().includes(repoFilter),
+      )
+    : repos;
+
   const visiblePrs = normalizedFilter
     ? prs.filter(
         (pr) =>
@@ -71,21 +92,21 @@ export function PrListSidebar({
       <div className="dc-sidebar-header">
         <span className="dc-sidebar-title">Pull Requests</span>
         <div style={{ display: 'flex', gap: 4 }}>
-          <button
-            type="button"
-            className="dc-icon-btn"
-            style={{ minWidth: 28, minHeight: 28, padding: 0, color: 'var(--vsc-sidebar-fg)' }}
-            onClick={onRefresh}
-            aria-label="PR 一覧を更新"
-            title="更新"
-          >
-            <IconRefresh size={14} />
-          </button>
+          {!isDemo && (
+            <button
+              type="button"
+              className="dc-icon-btn dc-sidebar-icon-btn"
+              onClick={onRefresh}
+              aria-label="PR 一覧を更新"
+              title="更新"
+            >
+              <IconRefresh size={14} />
+            </button>
+          )}
           {isDrawer && (
             <button
               type="button"
-              className="dc-icon-btn"
-              style={{ minWidth: 28, minHeight: 28, padding: 0, color: 'var(--vsc-sidebar-fg)' }}
+              className="dc-icon-btn dc-sidebar-icon-btn"
               onClick={onCloseDrawer}
               aria-label="サイドバーを閉じる"
             >
@@ -110,7 +131,7 @@ export function PrListSidebar({
                 placeholder="owner/repo#42 または PR URL"
                 aria-label="PR URL または番号で開く"
               />
-              <button type="submit" className="dc-btn-secondary" style={{ minHeight: 34 }}>
+              <button type="submit" className="dc-btn-secondary" style={{ minHeight: 36 }}>
                 開く
               </button>
             </div>
@@ -137,6 +158,22 @@ export function PrListSidebar({
           </div>
         )}
 
+        {selectedRepo && !isDemo && (
+          <div className="dc-repo-breadcrumb">
+            <button
+              type="button"
+              className="dc-repo-back-btn"
+              onClick={onClearSelectedRepo}
+            >
+              <IconArrowLeft size={13} />
+              <span>リポジトリ一覧</span>
+            </button>
+            <span className="dc-repo-current" title={`${selectedRepo.owner}/${selectedRepo.repo}`}>
+              {selectedRepo.owner}/{selectedRepo.repo}
+            </span>
+          </div>
+        )}
+
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
           <span
             style={{
@@ -154,8 +191,8 @@ export function PrListSidebar({
             className="dc-input"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="PR を絞り込む..."
-            aria-label="PR を絞り込む"
+            placeholder={showingRepoList ? 'リポジトリを絞り込む...' : 'PR を絞り込む...'}
+            aria-label={showingRepoList ? 'リポジトリを絞り込む' : 'PR を絞り込む'}
             style={{ paddingLeft: 28 }}
           />
         </div>
@@ -181,12 +218,25 @@ export function PrListSidebar({
           </div>
         )}
 
-        {!loading && queue === 'repo' && !isDemo && (
+        {!loading && showingRepoList && (
           <div>
-            {repos.length === 0 ? (
-              <div className="dc-empty-state">表示できるリポジトリがありません。</div>
+            {visibleRepos.length === 0 ? (
+              <div className="dc-empty-state">
+                <span>
+                  {filter ? '条件に一致するリポジトリがありません。' : '表示できるリポジトリがありません。'}
+                </span>
+                {filter && (
+                  <button
+                    type="button"
+                    className="dc-btn-secondary"
+                    onClick={() => setFilter('')}
+                  >
+                    フィルタを解除
+                  </button>
+                )}
+              </div>
             ) : (
-              repos.map((r) => (
+              visibleRepos.map((r) => (
                 <button
                   key={r.fullName}
                   type="button"
@@ -204,7 +254,7 @@ export function PrListSidebar({
           </div>
         )}
 
-        {!loading && (queue !== 'repo' || isDemo) && (
+        {!loading && !showingRepoList && (
           <>
             {visiblePrs.length === 0 ? (
               <div className="dc-empty-state">
@@ -235,7 +285,7 @@ export function PrListSidebar({
                         {pr.owner}/{pr.repo}#{pr.number}
                       </span>
                       <span>
-                        {pr.cachedAt ? 'Offline' : pr.draft ? 'Draft' : pr.isDemo ? 'Demo' : 'Open'}
+                        {pr.cachedAt ? 'オフライン' : pr.draft ? 'Draft' : pr.isDemo ? 'デモ' : 'Open'}
                       </span>
                     </div>
                     <div className="dc-pr-item-title">{pr.title}</div>

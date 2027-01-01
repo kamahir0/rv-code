@@ -129,10 +129,24 @@ export function App() {
   const [drafts, setDrafts] = useState<PendingDraftComment[]>([]);
 
   const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const [themePickerInstant, setThemePickerInstant] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<{ line: number; side: 'LEFT' | 'RIGHT'; token: number } | null>(null);
   const [hunkCount, setHunkCount] = useState(0);
-  const currentHunkRef = useRef(-1);
+  const [currentHunkIndex, setCurrentHunkIndex] = useState(-1);
+  const [inlineDraftTexts, setInlineDraftTexts] = useState<Record<string, string>>({});
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const swipeRef = useRef<{
+    active: boolean;
+    axis: 'undecided' | 'x' | 'y';
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    prevX: number;
+    prevTime: number;
+    pointerId: number;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -252,6 +266,10 @@ export function App() {
     return layoutMode === 'desktop' ? 'split' : 'unified';
   }, [layoutMode, preferences.diffModeOverride]);
 
+  const effectiveWordWrap = preferences.wordWrapCustomized
+    ? preferences.wordWrap
+    : isPhone || diffMode === 'split';
+
   const updatePreferences = useCallback((next: EditorPreferences) => {
     setPreferences(next);
     savePreferences(next);
@@ -277,7 +295,7 @@ export function App() {
       setOpenTabs(pr.files[0] ? [pr.files[0].filename] : []);
       setActiveEditorTab(OVERVIEW_TAB);
       setSidebarTab('files');
-      currentHunkRef.current = -1;
+      setCurrentHunkIndex(-1);
       if (isDrawer) setSidebarOpen(false);
     },
     [isDrawer],
@@ -311,7 +329,9 @@ export function App() {
           await openPrDetail(cached);
           showToast('オフラインのためキャッシュから表示しています');
         } else {
-          setPrListError(err instanceof Error ? err.message : 'PR の読み込みに失敗しました。');
+          const msg = err instanceof Error ? err.message : 'PR の読み込みに失敗しました。';
+          setPrListError(msg);
+          showToast(msg);
         }
       } finally {
         setPrLoading(false);
@@ -416,6 +436,7 @@ export function App() {
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
     setDrafts([]);
+    setInlineDraftTexts({});
     setCachedPrCount(0);
     setSidebarOpen(false);
     showToast('ログアウトしました');
@@ -453,11 +474,29 @@ export function App() {
     [activeFile, activePr],
   );
 
+  // Reset hunk position whenever the active editor tab or PR changes.
+  useEffect(() => {
+    setCurrentHunkIndex(-1);
+  }, [activeEditorTab, activePr?.owner, activePr?.repo, activePr?.number]);
+
+  const handleChangeInlineDraftText = useCallback((key: string, value: string) => {
+    setInlineDraftTexts((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const handleClearInlineDraftText = useCallback((key: string) => {
+    setInlineDraftTexts((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
   const handleSelectFile = useCallback(
     (filename: string) => {
       setOpenTabs((prev) => (prev.includes(filename) ? prev : [...prev, filename]));
       setActiveEditorTab(filename);
-      currentHunkRef.current = -1;
+      setCurrentHunkIndex(-1);
       if (isDrawer) setSidebarOpen(false);
     },
     [isDrawer],
@@ -527,14 +566,18 @@ export function App() {
   const handleJumpHunk = useCallback(
     (delta: 1 | -1) => {
       if (hunkCount <= 0) return;
-      const next = Math.max(0, Math.min(hunkCount - 1, currentHunkRef.current + delta));
-      currentHunkRef.current = next;
+      const base = currentHunkIndex < 0 ? (delta === 1 ? -1 : 1) : currentHunkIndex;
+      const next = Math.max(0, Math.min(hunkCount - 1, base + delta));
+      setCurrentHunkIndex(next);
       const el = document.querySelector(`[data-hunk-index="${next}"]`);
       if (el && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.remove('is-jump-flash');
+        void (el as HTMLElement).getBoundingClientRect();
+        el.classList.add('is-jump-flash');
       }
     },
-    [hunkCount],
+    [currentHunkIndex, hunkCount],
   );
 
   const handleAddDraft = useCallback(
@@ -730,8 +773,9 @@ export function App() {
       if (e.key === 't') {
         e.preventDefault();
         setToast(null);
+        setThemePickerInstant(true);
         setThemePickerOpen((prev) => !prev);
-      } else if (e.key === 's' && activePr && !themePickerOpen) {
+      } else if (e.key === 's' && activeFile && !themePickerOpen) {
         e.preventDefault();
         handleToggleDiffMode();
       } else if (e.key === 'j' && activeFile && !themePickerOpen) {
@@ -783,10 +827,75 @@ export function App() {
         : session?.token),
   );
 
+  const isViewingDiff = Boolean(activePr && activeFile);
+
+  function handleDrawerPointerDown(e: React.PointerEvent<HTMLElement>) {
+    if (!isDrawer || e.pointerType === 'mouse') return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [role="slider"]')) return;
+    if (swipeRef.current?.active) return;
+    const now = Date.now();
+    swipeRef.current = {
+      active: true,
+      axis: 'undecided',
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastTime: now,
+      prevX: e.clientX,
+      prevTime: now,
+      pointerId: e.pointerId,
+    };
+  }
+
+  function handleDrawerPointerMove(e: React.PointerEvent<HTMLElement>) {
+    const sw = swipeRef.current;
+    if (!sw || !sw.active || sw.pointerId !== e.pointerId || !drawerRef.current) return;
+    const dx = e.clientX - sw.startX;
+    const dy = e.clientY - sw.startY;
+    if (sw.axis === 'undecided') {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      sw.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (sw.axis !== 'x') return;
+    sw.prevX = sw.lastX;
+    sw.prevTime = sw.lastTime;
+    sw.lastX = e.clientX;
+    sw.lastTime = Date.now();
+    const clamped = Math.min(0, dx);
+    drawerRef.current.style.transition = 'none';
+    drawerRef.current.style.transform = `translateX(${clamped}px)`;
+  }
+
+  function handleDrawerPointerEnd(e: React.PointerEvent<HTMLElement>) {
+    const sw = swipeRef.current;
+    if (!sw || sw.pointerId !== e.pointerId) return;
+    swipeRef.current = null;
+    const el = drawerRef.current;
+    const dx = e.clientX - sw.startX;
+    const dy = e.clientY - sw.startY;
+    const dt = Math.max(1, sw.lastTime - sw.prevTime);
+    const velocity = (sw.prevX - sw.lastX) / dt;
+    if (el) {
+      el.style.transition = '';
+      el.style.transform = '';
+    }
+    if (
+      sw.axis === 'x' &&
+      dx < 0 &&
+      Math.abs(dx) > Math.abs(dy) &&
+      (dx < -80 || (dx < -24 && velocity > 0.11))
+    ) {
+      setSidebarOpen(false);
+    }
+  }
+
   return (
     <div className={`dc-shell is-${layoutMode}`}>
       <TitleBar
+        isSignedIn={Boolean(session)}
         activePr={activePr}
+        isViewingDiff={isViewingDiff}
         diffMode={diffMode}
         activeThemeName={activeTheme.name}
         draftCount={drafts.length}
@@ -806,6 +915,7 @@ export function App() {
         onChangeDiffMode={handleChangeDiffMode}
         onOpenThemePicker={() => {
           setToast(null);
+          setThemePickerInstant(false);
           setThemePickerOpen(true);
         }}
         onOpenReviewModal={() => {
@@ -815,15 +925,19 @@ export function App() {
       />
 
       <div className="dc-body">
-        {!isPhone && (
+        {session && !isPhone && (
           <ActivityBar
             activeTab={sidebarTab}
             sidebarOpen={sidebarOpen}
+            hasActivePr={Boolean(activePr)}
             fileCount={activePr?.files.length ?? 0}
             draftCount={drafts.length}
             isPhone={false}
             onSelectTab={handleSelectSidebarTab}
-            onOpenThemePicker={() => setThemePickerOpen(true)}
+            onOpenThemePicker={() => {
+              setThemePickerInstant(false);
+              setThemePickerOpen(true);
+            }}
           />
         )}
 
@@ -836,19 +950,29 @@ export function App() {
         )}
 
         {sidebarOpen && session && (
-          <aside className={`dc-sidebar ${isDrawer ? 'is-drawer' : ''}`} aria-label="サイドバー">
+          <aside
+            ref={drawerRef}
+            className={`dc-sidebar ${isDrawer ? 'is-drawer' : ''}`}
+            aria-label="サイドバー"
+            onPointerDown={handleDrawerPointerDown}
+            onPointerMove={handleDrawerPointerMove}
+            onPointerUp={handleDrawerPointerEnd}
+            onPointerCancel={handleDrawerPointerEnd}
+          >
             {sidebarTab === 'prs' && (
               <PrListSidebar
                 prs={prs}
                 repos={repos}
                 activePrKey={activePrKey}
-                queue={selectedRepo ? 'review-requested' : queue}
+                queue={queue}
+                selectedRepo={selectedRepo}
                 loading={prListLoading}
                 error={prListError}
                 isDemo={session?.mode === 'demo'}
                 isDrawer={isDrawer}
                 onChangeQueue={handleChangeQueue}
                 onSelectRepo={handleSelectRepo}
+                onClearSelectedRepo={() => setSelectedRepo(null)}
                 onSelectPr={(owner, repo, number) => void loadPrByRef(owner, repo, number)}
                 onRefresh={() => void refreshPrList()}
                 onCloseDrawer={() => setSidebarOpen(false)}
@@ -856,6 +980,7 @@ export function App() {
             )}
             {sidebarTab === 'files' && (
               <FileTreeSidebar
+                hasActivePr={Boolean(activePr)}
                 files={activePr?.files ?? []}
                 analyses={analyses}
                 activeFile={activeFile?.filename ?? null}
@@ -874,17 +999,20 @@ export function App() {
                 }
                 onSelectFile={handleSelectFile}
                 onToggleViewed={handleToggleViewed}
+                onOpenPrList={() => setSidebarTab('prs')}
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
             )}
             {sidebarTab === 'comments' && (
               <CommentsSidebar
+                hasActivePr={Boolean(activePr)}
                 reviewComments={activePr?.reviewComments ?? []}
                 drafts={drafts}
                 isDrawer={isDrawer}
                 onJumpToLocation={handleJumpToCommentLocation}
                 onDeleteDraft={handleDeleteDraft}
                 onOpenReviewModal={() => setReviewModalOpen(true)}
+                onOpenPrList={() => setSidebarTab('prs')}
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
             )}
@@ -893,11 +1021,15 @@ export function App() {
                 session={session}
                 oauthClientId={serverConfig.oauthClientId ?? null}
                 preferences={preferences}
+                effectiveWordWrap={effectiveWordWrap}
                 activeThemeName={activeTheme.name}
                 cachedPrCount={cachedPrCount}
                 isDrawer={isDrawer}
                 onChangePreferences={updatePreferences}
-                onOpenThemePicker={() => setThemePickerOpen(true)}
+                onOpenThemePicker={() => {
+                  setThemePickerInstant(false);
+                  setThemePickerOpen(true);
+                }}
                 onToggleDayNight={toggleDayNight}
                 onClearCache={() => {
                   clearCachedPrs();
@@ -912,6 +1044,9 @@ export function App() {
         )}
 
         <div className="dc-editor-area">
+          {prLoading && (
+            <div className="dc-top-progress" role="status" aria-label="PR を読み込み中" />
+          )}
           {!session ? (
             <div className="dc-editor-content">
               <AuthPanel
@@ -926,6 +1061,7 @@ export function App() {
                 onStartDemo={handleStartDemo}
                 onOpenThemePicker={() => {
                   setToast(null);
+                  setThemePickerInstant(false);
                   setThemePickerOpen(true);
                 }}
               />
@@ -942,7 +1078,7 @@ export function App() {
                     </h2>
                     <span>
                       {isPhone
-                        ? '下部の「PRs」タブから一覧を選ぶか、URL / '
+                        ? '下部の「PR」タブから一覧を選ぶか、URL / '
                         : 'サイドバーの Pull Requests から一覧を選ぶか、URL / '}
                       <code>owner/repo#番号</code> で開けます。
                     </span>
@@ -985,17 +1121,25 @@ export function App() {
                     analysis={analyses.get(activeFile.filename)}
                     theme={activeTheme}
                     diffMode={diffMode}
-                    wordWrap={preferences.wordWrap}
+                    wordWrap={effectiveWordWrap}
                     ignoreWhitespace={preferences.ignoreWhitespace}
                     viewed={viewedSet.has(activeFile.filename)}
                     reviewComments={activePr.reviewComments}
                     drafts={drafts}
+                    draftScopeKey={viewedScopeKey(activePr.owner, activePr.repo, activePr.number, activePr.headSha)}
+                    draftTexts={inlineDraftTexts}
+                    onChangeDraftText={handleChangeInlineDraftText}
+                    onClearDraftText={handleClearInlineDraftText}
                     jumpTarget={jumpTarget}
                     canExpandContext={canExpandCurrentFile}
                     onLoadFullFile={handleLoadFullFile}
                     onToggleViewed={() => handleToggleViewed(activeFile.filename)}
                     onToggleWordWrap={() =>
-                      updatePreferences({ ...preferences, wordWrap: !preferences.wordWrap })
+                      updatePreferences({
+                        ...preferences,
+                        wordWrap: !effectiveWordWrap,
+                        wordWrapCustomized: true,
+                      })
                     }
                     onToggleIgnoreWhitespace={() =>
                       updatePreferences({
@@ -1016,7 +1160,13 @@ export function App() {
                 canNextFile={Boolean(activePr && activeFileIdx < activePr.files.length - 1)}
                 hasOtherUnviewed={hasOtherUnviewed}
                 isCurrentViewed={Boolean(activeFile && viewedSet.has(activeFile.filename))}
-                hunkCount={hunkCount}
+                canPrevHunk={hunkCount > 1 && currentHunkIndex > 0}
+                canNextHunk={hunkCount > 1 && currentHunkIndex < hunkCount - 1}
+                hunkPositionLabel={
+                  hunkCount > 1 && currentHunkIndex >= 0
+                    ? `${currentHunkIndex + 1}/${hunkCount}`
+                    : null
+                }
                 onPrevHunk={() => handleJumpHunk(-1)}
                 onNextHunk={() => handleJumpHunk(1)}
                 onPrevFile={() => {
@@ -1025,39 +1175,50 @@ export function App() {
                   }
                 }}
                 onViewedAndNext={handleViewedAndNext}
+                onOpenReviewModal={() => setReviewModalOpen(true)}
               />
             </>
           )}
         </div>
       </div>
 
-      {isPhone ? (
+      {session && isPhone && (
         <ActivityBar
           activeTab={sidebarTab}
           sidebarOpen={sidebarOpen}
+          hasActivePr={Boolean(activePr)}
           fileCount={activePr?.files.length ?? 0}
           draftCount={drafts.length}
           isPhone={true}
           onSelectTab={handleSelectSidebarTab}
-          onOpenThemePicker={() => setThemePickerOpen(true)}
+          onOpenThemePicker={() => {
+            setThemePickerInstant(false);
+            setThemePickerOpen(true);
+          }}
         />
-      ) : (
+      )}
+      {!isPhone && (
         <StatusBar
           session={session}
           activePr={activePr}
+          isViewingDiff={isViewingDiff}
           activeLang={activeLang}
           diffMode={diffMode}
           viewedCount={viewedCount}
           totalFiles={activePr?.files.length ?? 0}
           activeThemeName={activeTheme.name}
           isOffline={isOffline}
-          onOpenThemePicker={() => setThemePickerOpen(true)}
+          onOpenThemePicker={() => {
+            setThemePickerInstant(false);
+            setThemePickerOpen(true);
+          }}
           onToggleDiffMode={handleToggleDiffMode}
         />
       )}
 
       <ThemePickerModal
         open={themePickerOpen}
+        instant={themePickerInstant}
         themes={allThemes}
         activeThemeId={activeTheme.id}
         onSelectTheme={selectTheme}
@@ -1069,6 +1230,7 @@ export function App() {
 
       {activePr && (
         <ReviewSubmitModal
+          key={activePrKey ?? 'none'}
           open={reviewModalOpen}
           prLabel={`${activePr.owner}/${activePr.repo}#${activePr.number}`}
           drafts={drafts}

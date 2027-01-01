@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import type { FileAnalysis, PrFile } from '../types/github';
-import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconClose } from './Icons';
+import { IconCheck, IconChevronRight, IconCircle, IconClose } from './Icons';
 
 export type FileFilterMode = 'all' | 'unreviewed' | 'flagged' | 'tests';
 
 interface FileTreeSidebarProps {
+  hasActivePr: boolean;
   files: PrFile[];
   analyses: Map<string, FileAnalysis>;
   activeFile: string | null;
@@ -16,6 +17,7 @@ interface FileTreeSidebarProps {
   onToggleHideGenerated: () => void;
   onSelectFile: (filename: string) => void;
   onToggleViewed: (filename: string) => void;
+  onOpenPrList: () => void;
   onCloseDrawer: () => void;
 }
 
@@ -39,6 +41,7 @@ function statusMeta(status: PrFile['status']): { letter: string; cls: string } {
 }
 
 export function FileTreeSidebar({
+  hasActivePr,
   files,
   analyses,
   activeFile,
@@ -50,6 +53,7 @@ export function FileTreeSidebar({
   onToggleHideGenerated,
   onSelectFile,
   onToggleViewed,
+  onOpenPrList,
   onCloseDrawer,
 }: FileTreeSidebarProps) {
   const [filterMode, setFilterMode] = useState<FileFilterMode>('all');
@@ -157,20 +161,21 @@ export function FileTreeSidebar({
       <div className="dc-sidebar-header">
         <span className="dc-sidebar-title">Changed Files</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <button
-            type="button"
-            className="dc-chip"
-            style={{ minHeight: 24, padding: '0 6px' }}
-            onClick={onToggleViewMode}
-            title="ツリー/フラット切替"
-          >
-            {viewMode === 'tree' ? 'Tree' : 'Flat'}
-          </button>
+          {hasActivePr && (
+            <button
+              type="button"
+              className="dc-chip"
+              style={{ minHeight: 28, padding: '0 8px' }}
+              onClick={onToggleViewMode}
+              title="ツリー/フラット切替"
+            >
+              {viewMode === 'tree' ? 'Tree' : 'Flat'}
+            </button>
+          )}
           {isDrawer && (
             <button
               type="button"
-              className="dc-icon-btn"
-              style={{ minWidth: 28, minHeight: 28, padding: 0, color: 'var(--vsc-sidebar-fg)' }}
+              className="dc-icon-btn dc-sidebar-icon-btn"
               onClick={onCloseDrawer}
               aria-label="サイドバーを閉じる"
             >
@@ -180,7 +185,16 @@ export function FileTreeSidebar({
         </div>
       </div>
 
-      <div className="dc-sidebar-controls">
+      {!hasActivePr ? (
+        <div className="dc-empty-state" style={{ paddingTop: 40 }}>
+          <span>PR を選択すると変更ファイルが表示されます。</span>
+          <button type="button" className="dc-btn-secondary" onClick={onOpenPrList}>
+            PR 一覧を開く
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="dc-sidebar-controls">
         <div className="dc-progress-wrap">
           <div className="dc-progress-label tabular-nums">
             <span>レビュー進捗</span>
@@ -265,7 +279,7 @@ export function FileTreeSidebar({
           filteredFiles.map((file) => renderFileRow(file, true))
         ) : (
           groupedByDir.map(([dir, dirFiles]) => {
-            const label = dir || '(root)';
+            const label = dir || 'ルート直下';
             const collapsed = collapsedDirs.has(label);
             return (
               <div key={label}>
@@ -275,7 +289,7 @@ export function FileTreeSidebar({
                   onClick={() => toggleDir(label)}
                   aria-expanded={!collapsed}
                 >
-                  {collapsed ? <IconChevronRight size={13} /> : <IconChevronDown size={13} />}
+                  <IconChevronRight size={13} className={`dc-chevron ${!collapsed ? 'is-open' : ''}`} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {label}
                   </span>
@@ -285,7 +299,9 @@ export function FileTreeSidebar({
             );
           })
         )}
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

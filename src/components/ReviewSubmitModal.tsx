@@ -28,8 +28,13 @@ export function ReviewSubmitModal({
 
   if (!open) return null;
 
+  // GitHub API は APPROVE 以外で本文・下書きともに空の送信を 422 で拒否するため事前に防ぐ。
+  // 経緯: polish-ux-and-interactions / テスト: prevents empty comment or request changes review submission
+  const requiresComment = event !== 'APPROVE' && !body.trim() && drafts.length === 0;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (requiresComment) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -164,15 +169,21 @@ export function ReviewSubmitModal({
         </div>
 
         <div className="dc-modal-footer">
-          {isDemo && (
-            <span style={{ fontSize: 11.5, color: 'var(--vsc-description-fg)', marginRight: 'auto' }}>
-              デモモードのためローカルに確定します
+          {requiresComment ? (
+            <span style={{ fontSize: 11.5, color: 'var(--vsc-warning-fg)', marginRight: 'auto' }}>
+              {event === 'COMMENT' ? 'Comment' : 'Request changes'} には総評または下書きが 1 件以上必要です
             </span>
+          ) : (
+            isDemo && (
+              <span style={{ fontSize: 11.5, color: 'var(--vsc-description-fg)', marginRight: 'auto' }}>
+                デモモードのためローカルに確定します
+              </span>
+            )
           )}
           <button type="button" className="dc-btn-secondary" onClick={onClose}>
             キャンセル
           </button>
-          <button type="submit" className="dc-btn-primary" disabled={submitting}>
+          <button type="submit" className="dc-btn-primary" disabled={submitting || requiresComment}>
             {submitting
               ? '送信中...'
               : isDemo

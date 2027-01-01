@@ -29,6 +29,10 @@ interface DiffViewerProps {
   viewed: boolean;
   reviewComments: ReviewComment[];
   drafts: PendingDraftComment[];
+  draftScopeKey: string;
+  draftTexts: Record<string, string>;
+  onChangeDraftText: (key: string, value: string) => void;
+  onClearDraftText: (key: string) => void;
   jumpTarget: { line: number; side: 'LEFT' | 'RIGHT'; token: number } | null;
   canExpandContext: boolean;
   onLoadFullFile: () => Promise<string>;
@@ -138,6 +142,10 @@ export function DiffViewer({
   viewed,
   reviewComments,
   drafts,
+  draftScopeKey,
+  draftTexts,
+  onChangeDraftText,
+  onClearDraftText,
   jumpTarget,
   canExpandContext,
   onLoadFullFile,
@@ -161,6 +169,16 @@ export function DiffViewer({
   const [expandingIdx, setExpandingIdx] = useState<number | null>(null);
   const [expandError, setExpandError] = useState<string | null>(null);
   const [fullFileLines, setFullFileLines] = useState<string[] | null>(null);
+
+  function composerDraftKey(line: number, side: 'LEFT' | 'RIGHT'): string {
+    return `${draftScopeKey}:${file.filename}:${side}:${line}`;
+  }
+
+  function toggleComposer(line: number, side: 'LEFT' | 'RIGHT') {
+    setComposerAt((prev) =>
+      prev && prev.line === line && prev.side === side ? null : { line, side },
+    );
+  }
 
   useEffect(() => {
     onHunkCountChange?.(hunks.length);
@@ -201,6 +219,12 @@ export function DiffViewer({
     const el = document.querySelector(selector);
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const tr = el.closest('tr');
+      if (tr) {
+        tr.classList.remove('is-jump-flash');
+        void tr.getBoundingClientRect();
+        tr.classList.add('is-jump-flash');
+      }
     }
   }, [jumpTarget]);
 
@@ -258,6 +282,7 @@ export function DiffViewer({
     const composerOpen = composerAt?.line === line && composerAt.side === side;
     if (existing.length === 0 && pending.length === 0 && !composerOpen) return null;
 
+    const key = composerDraftKey(line, side);
     return (
       <tr className="dc-inline-thread-row">
         <td colSpan={colSpan}>
@@ -266,12 +291,18 @@ export function DiffViewer({
             drafts={pending}
             lineCode={lineCode}
             composerOpen={composerOpen}
+            draftText={draftTexts[key] ?? ''}
+            onChangeDraftText={(next) => onChangeDraftText(key, next)}
             onSaveDraft={(body) => {
               onAddDraft(line, side, body);
+              onClearDraftText(key);
               setComposerAt(null);
             }}
             onDeleteDraft={onDeleteDraft}
-            onCancelComposer={() => setComposerAt(null)}
+            onCancelComposer={() => {
+              onClearDraftText(key);
+              setComposerAt(null);
+            }}
           />
         </td>
       </tr>
@@ -292,10 +323,10 @@ export function DiffViewer({
             <span className="dc-stat-add">+{file.additions}</span>
             <span className="dc-stat-del">-{file.deletions}</span>
           </span>
-          <span style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>
+          <span className="dc-hide-compact" style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>
             {languageDisplayLabel(lang)}
           </span>
-          <span className="dc-diff-hint">行番号タップでコメント</span>
+          <span className="dc-diff-hint dc-hide-compact">行番号タップでコメント</span>
           {analysis?.risks.map((risk) => (
             <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>
               <IconWarning size={11} />
@@ -329,7 +360,7 @@ export function DiffViewer({
             aria-pressed={viewed}
           >
             <IconCheck size={13} />
-            <span>{viewed ? 'Viewed' : 'Mark viewed'}</span>
+            <span>{viewed ? '確認済み' : '確認済みにする'}</span>
           </button>
         </div>
       </div>
@@ -413,7 +444,7 @@ export function DiffViewer({
                                 data-old-line={row.left.lineNumber ?? undefined}
                                 onClick={() =>
                                   row.left.lineNumber !== null &&
-                                  setComposerAt({ line: row.left.lineNumber, side: 'LEFT' })
+                                  toggleComposer(row.left.lineNumber, 'LEFT')
                                 }
                               >
                                 {row.left.lineNumber !== null && (
@@ -424,10 +455,7 @@ export function DiffViewer({
                                       aria-label={`旧行 ${row.left.lineNumber} にコメント`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setComposerAt({
-                                          line: row.left.lineNumber!,
-                                          side: 'LEFT',
-                                        });
+                                        toggleComposer(row.left.lineNumber!, 'LEFT');
                                       }}
                                     >
                                       +
@@ -463,7 +491,7 @@ export function DiffViewer({
                                 data-new-line={row.right.lineNumber ?? undefined}
                                 onClick={() =>
                                   row.right.lineNumber !== null &&
-                                  setComposerAt({ line: row.right.lineNumber, side: 'RIGHT' })
+                                  toggleComposer(row.right.lineNumber, 'RIGHT')
                                 }
                               >
                                 {row.right.lineNumber !== null && (
@@ -474,10 +502,7 @@ export function DiffViewer({
                                       aria-label={`行 ${row.right.lineNumber} にコメント`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        setComposerAt({
-                                          line: row.right.lineNumber!,
-                                          side: 'RIGHT',
-                                        });
+                                        toggleComposer(row.right.lineNumber!, 'RIGHT');
                                       }}
                                     >
                                       +
@@ -558,7 +583,7 @@ export function DiffViewer({
                                 className={`dc-gutter is-unified ${row.kind === 'del' ? 'is-del' : ''}`}
                                 data-old-line={row.oldLine ?? undefined}
                                 onClick={() =>
-                                  commentLine !== null && setComposerAt({ line: commentLine, side })
+                                  commentLine !== null && toggleComposer(commentLine, side)
                                 }
                               >
                                 {row.oldLine ?? ''}
@@ -567,7 +592,7 @@ export function DiffViewer({
                                 className={`dc-gutter is-unified ${row.kind === 'add' ? 'is-add' : ''}`}
                                 data-new-line={row.newLine ?? undefined}
                                 onClick={() =>
-                                  commentLine !== null && setComposerAt({ line: commentLine, side })
+                                  commentLine !== null && toggleComposer(commentLine, side)
                                 }
                               >
                                 {commentLine !== null && (
@@ -577,7 +602,7 @@ export function DiffViewer({
                                     aria-label={`行 ${commentLine} にコメント`}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setComposerAt({ line: commentLine, side });
+                                      toggleComposer(commentLine, side);
                                     }}
                                   >
                                     +

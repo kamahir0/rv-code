@@ -181,6 +181,7 @@ export interface EditorPreferences {
   fontSize: number;
   lineHeight: number;
   wordWrap: boolean;
+  wordWrapCustomized?: boolean;
   ignoreWhitespace: boolean;
   tabSize: number;
   diffModeOverride: DiffMode | null;

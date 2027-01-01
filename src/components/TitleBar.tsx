@@ -8,7 +8,9 @@ import {
 } from './Icons';
 
 interface TitleBarProps {
+  isSignedIn: boolean;
   activePr: PrDetail | null;
+  isViewingDiff: boolean;
   diffMode: DiffMode;
   activeThemeName: string;
   draftCount: number;
@@ -22,7 +24,9 @@ interface TitleBarProps {
 }
 
 export function TitleBar({
+  isSignedIn,
   activePr,
+  isViewingDiff,
   diffMode,
   activeThemeName,
   draftCount,
@@ -37,16 +41,18 @@ export function TitleBar({
   return (
     <header className="dc-titlebar">
       <div className="dc-titlebar-left">
-        <button
-          type="button"
-          className="dc-icon-btn"
-          onClick={onToggleSidebar}
-          aria-label={sidebarOpen ? 'サイドバーを閉じる' : 'サイドバーを開く'}
-          aria-expanded={sidebarOpen}
-          title="サイドバー開閉 (Ctrl+B)"
-        >
-          <IconSidebar size={16} />
-        </button>
+        {isSignedIn && (
+          <button
+            type="button"
+            className="dc-icon-btn"
+            onClick={onToggleSidebar}
+            aria-label={sidebarOpen ? 'サイドバーを閉じる' : 'サイドバーを開く'}
+            aria-expanded={sidebarOpen}
+            title="サイドバー開閉 (Ctrl+B)"
+          >
+            <IconSidebar size={16} />
+          </button>
+        )}
         <span className="dc-brand">
           <IconDiffLogo size={18} />
           <span className={isPhone && activePr ? 'dc-sr-only' : ''}>RVCode</span>
@@ -72,7 +78,7 @@ export function TitleBar({
       </div>
 
       <div className="dc-titlebar-right">
-        {activePr && (
+        {activePr && isViewingDiff && (
           <div className="dc-segmented dc-hide-phone" role="group" aria-label="差分表示モード">
             <button
               type="button"
@@ -111,11 +117,11 @@ export function TitleBar({
         {activePr && (
           <button
             type="button"
-            className="dc-btn-primary"
+            className={draftCount > 0 || isViewingDiff ? 'dc-btn-primary' : 'dc-btn-secondary'}
             onClick={onOpenReviewModal}
             aria-label={`レビューを送信（下書き ${draftCount} 件）`}
           >
-            <span>{isPhone ? 'Review' : 'Submit Review'}</span>
+            <span>{isPhone ? '送信' : 'レビュー送信'}</span>
             {draftCount > 0 && <span className="dc-draft-pill tabular-nums">{draftCount}</span>}
           </button>
         )}

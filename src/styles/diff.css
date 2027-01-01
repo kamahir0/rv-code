@@ -61,8 +61,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding: 0 9px;
+  min-height: 36px;
+  padding: 0 10px;
   border-radius: 4px;
   font-size: 11.5px;
   font-weight: 500;
@@ -83,10 +83,17 @@
   background: color-mix(in srgb, var(--vsc-git-added) 12%, transparent);
 }
 
+.dc-shell.is-phone .dc-diff-header {
+  position: static;
+  padding: 6px 10px;
+  gap: 6px;
+}
+
 .dc-diff-scroll {
   overflow-x: auto;
   overflow-y: visible;
   width: 100%;
+  container-type: inline-size;
 }
 
 .dc-diff-hunk {
@@ -145,7 +152,21 @@
 
 .dc-diff-table.is-split .dc-code-cell {
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.dc-diff-table.is-split .dc-code-cell::-webkit-scrollbar {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dc-diff-table.is-split .dc-code-cell:hover {
+    scrollbar-width: thin;
+  }
+  .dc-diff-table.is-split .dc-code-cell:hover::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
 }
 
 .dc-diff-table.is-nowrap {
@@ -306,12 +327,37 @@
 }
 
 .dc-inline-thread {
-  max-width: 760px;
+  position: sticky;
+  left: 12px;
+  width: min(760px, calc(100cqw - 24px));
+  max-width: min(760px, calc(100vw - 24px));
   border: 1px solid var(--vsc-widget-border);
   border-radius: 6px;
   background: var(--vsc-sidebar-bg);
   font-family: var(--dc-font-ui);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
   overflow: hidden;
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+@starting-style {
+  .dc-inline-thread {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.is-jump-flash {
+  animation: dc-jump-flash 700ms var(--ease-out);
+}
+
+@keyframes dc-jump-flash {
+  0% {
+    background-color: color-mix(in srgb, var(--vsc-focus-border) 32%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
 }
 
 .dc-inline-comment {

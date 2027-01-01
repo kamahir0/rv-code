@@ -5,6 +5,7 @@ interface SettingsSidebarProps {
   session: AuthSession | null;
   oauthClientId?: string | null;
   preferences: EditorPreferences;
+  effectiveWordWrap: boolean;
   activeThemeName: string;
   cachedPrCount: number;
   isDrawer: boolean;
@@ -20,6 +21,7 @@ export function SettingsSidebar({
   session,
   oauthClientId = null,
   preferences,
+  effectiveWordWrap,
   activeThemeName,
   cachedPrCount,
   isDrawer,
@@ -41,8 +43,7 @@ export function SettingsSidebar({
         {isDrawer && (
           <button
             type="button"
-            className="dc-icon-btn"
-            style={{ minWidth: 28, minHeight: 28, padding: 0, color: 'var(--vsc-sidebar-fg)' }}
+            className="dc-icon-btn dc-sidebar-icon-btn"
             onClick={onCloseDrawer}
             aria-label="サイドバーを閉じる"
           >
@@ -108,11 +109,17 @@ export function SettingsSidebar({
           </label>
 
           <label className="dc-settings-row">
-            <span>行の折り返し (Word Wrap)</span>
+            <span>行の折り返し (Wrap)</span>
             <input
               type="checkbox"
-              checked={preferences.wordWrap}
-              onChange={(e) => update('wordWrap', e.target.checked)}
+              checked={effectiveWordWrap}
+              onChange={(e) =>
+                onChangePreferences({
+                  ...preferences,
+                  wordWrap: e.target.checked,
+                  wordWrapCustomized: true,
+                })
+              }
             />
           </label>
 
@@ -149,7 +156,7 @@ export function SettingsSidebar({
           <span className="dc-sidebar-title">キーボードショートカット</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
             <div className="dc-settings-row"><span>次 / 前のハンク</span><span><kbd className="dc-kbd">j</kbd> / <kbd className="dc-kbd">k</kbd></span></div>
-            <div className="dc-settings-row"><span>Viewed & Next</span><kbd className="dc-kbd">v</kbd></div>
+            <div className="dc-settings-row"><span>確認して次へ</span><kbd className="dc-kbd">v</kbd></div>
             <div className="dc-settings-row"><span>Split / Unified 切替</span><kbd className="dc-kbd">s</kbd></div>
             <div className="dc-settings-row"><span>テーマピッカー</span><kbd className="dc-kbd">t</kbd></div>
             <div className="dc-settings-row"><span>サイドバー開閉</span><kbd className="dc-kbd">Ctrl+B</kbd></div>

@@ -100,8 +100,10 @@ describe('DiffCode app', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'VS Code テーマを選択' })).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+    const modeGroup = screen.getByRole('group', { name: '差分表示モード' });
     fireEvent.keyDown(window, { key: 's' });
-    expect(screen.getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(modeGroup).getByRole('button', { name: 'Unified' })).toHaveAttribute('aria-pressed', 'true');
 
     // Modifier shortcuts (Ctrl+T / Cmd+S) must NOT be hijacked
     fireEvent.keyDown(window, { key: 't', ctrlKey: true });
@@ -226,15 +228,138 @@ describe('DiffCode app', () => {
     expect(screen.getByRole('button', { name: 'PAT でログイン' })).toBeInTheDocument();
   });
 
-  test('does not render drawer backdrop while signed out on narrow viewport', async () => {
+  test('hides unauthenticated navigation controls on welcome screen', async () => {
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 393 });
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no server'));
 
     render(<App />);
-    await screen.findByRole('button', { name: 'PRs' });
-    fireEvent.click(screen.getByRole('button', { name: 'PRs' }));
+    expect(await screen.findByLabelText('Personal Access Token（PAT）')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'サイドバーを開く' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('メインナビゲーション')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('アクティビティバー')).not.toBeInTheDocument();
     expect(document.querySelector('.dc-sidebar-backdrop')).toBeNull();
-    expect(await screen.findByText('先に GitHub へログインするか、デモ PR でお試しください')).toBeInTheDocument();
+  });
+
+  test('hides split unified toggle on overview and shows on diff file', async () => {
+    await enterDemo();
+    expect(screen.queryByRole('button', { name: 'Split' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unified' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+    const modeGroup = screen.getByRole('group', { name: '差分表示モード' });
+    expect(within(modeGroup).getByRole('button', { name: 'Split' })).toBeInTheDocument();
+    expect(within(modeGroup).getByRole('button', { name: 'Unified' })).toBeInTheDocument();
+  });
+
+  test('preserves inline comment draft across line switches and toggles same line', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+
+    const line10Btn = await screen.findByRole('button', { name: '行 10 にコメント' });
+    fireEvent.click(line10Btn);
+    const input10 = await screen.findByLabelText('インラインコメント入力');
+    fireEvent.change(input10, { target: { value: '書きかけのコメント' } });
+
+    // Switch to another line and come back — draft must still be preserved
+    fireEvent.click(screen.getByRole('button', { name: '行 11 にコメント' }));
+    expect(screen.getByLabelText('インラインコメント入力')).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: '行 10 にコメント' }));
+    expect(screen.getByLabelText('インラインコメント入力')).toHaveValue('書きかけのコメント');
+
+    // Re-tapping the same line closes the composer
+    fireEvent.click(screen.getByRole('button', { name: '行 10 にコメント' }));
+    expect(screen.queryByLabelText('インラインコメント入力')).not.toBeInTheDocument();
+  });
+
+  test('filters repositories and preserves repo tab breadcrumb on selection', async () => {
+    window.localStorage.setItem(
+      'diffcode.authSession',
+      JSON.stringify({
+        mode: 'oauth',
+        token: 'gho_test_token',
+        user: { login: 'kamahir0', name: 'Test User', avatarUrl: '', htmlUrl: 'https://github.com/kamahir0' },
+        createdAt: '2027-01-01T00:00:00.000Z',
+      }),
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/auth/config')) {
+        return new Response(
+          JSON.stringify({ oauthWebEnabled: true, deviceFlowEnabled: true, demoEnabled: true, oauthClientId: 'Ov23cid' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('api.github.com/user/repos')) {
+        return new Response(
+          JSON.stringify([
+            { full_name: 'kamahir0/rv-code', owner: { login: 'kamahir0' }, name: 'rv-code', description: 'PR reviewer', private: false, open_issues_count: 1, updated_at: '2027-01-01T00:00:00Z', language: 'TypeScript' },
+            { full_name: 'kamahir0/notes', owner: { login: 'kamahir0' }, name: 'notes', description: 'personal memo', private: true, open_issues_count: 0, updated_at: '2027-01-01T00:00:00Z', language: null },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/repos/kamahir0/rv-code/pulls')) {
+        return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.includes('api.github.com/search/issues')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    render(<App />);
+    const repoTab = await screen.findByRole('tab', { name: 'リポジトリ' });
+    fireEvent.click(repoTab);
+
+    expect(await screen.findByText('kamahir0/rv-code')).toBeInTheDocument();
+    expect(screen.getByText('kamahir0/notes')).toBeInTheDocument();
+
+    const filterInput = screen.getByLabelText('リポジトリを絞り込む');
+    fireEvent.change(filterInput, { target: { value: 'rv-code' } });
+    expect(screen.getByText('kamahir0/rv-code')).toBeInTheDocument();
+    expect(screen.queryByText('kamahir0/notes')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('kamahir0/rv-code'));
+    expect(await screen.findByRole('button', { name: 'リポジトリ一覧' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'リポジトリ' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('prevents empty comment or request changes review submission', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: /レビューを送信/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'レビューを送信' });
+
+    const submitBtn = within(dialog).getByRole('button', { name: 'デモレビューを確定' });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByLabelText(/Request changes/));
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByLabelText(/Approve/));
+    expect(submitBtn).toBeEnabled();
+  });
+
+  test('disables hunk buttons when only one hunk exists and switches final cta to submit review', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+
+    // Demo PR #142 syncQueue.ts has only 1 hunk
+    expect(screen.getByRole('button', { name: '前のハンクへ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '次のハンクへ' })).toBeDisabled();
+
+    // Mark all 6 files viewed via CommuteNavBar
+    const toolbar = screen.getByRole('toolbar', { name: '移動中レビュー操作' });
+    for (let i = 0; i < 6; i++) {
+      fireEvent.click(
+        within(toolbar).getByRole('button', { name: /確認済みにして次のファイルへ|確認済みにする/ }),
+      );
+    }
+
+    const submitCta = await within(toolbar).findByRole('button', { name: 'レビュー送信へ' });
+    fireEvent.click(submitCta);
+    expect(await screen.findByRole('dialog', { name: 'レビューを送信' })).toBeInTheDocument();
   });
 
   test('shows github organization access link in settings for oauth session', async () => {

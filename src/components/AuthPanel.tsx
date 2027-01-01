@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AuthServerConfig } from '../types/github';
 import {
-  IconChevronDown,
   IconChevronRight,
   IconDiffLogo,
   IconExternal,
@@ -241,7 +240,7 @@ export function AuthPanel({
           aria-controls="dc-alt-auth-panel"
           onClick={handleToggleAltAuth}
         >
-          {altAuthOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          <IconChevronRight size={14} className={`dc-chevron ${altAuthOpen ? 'is-open' : ''}`} />
           <span>{label}</span>
         </button>
         {altAuthOpen && (

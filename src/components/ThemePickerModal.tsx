@@ -6,6 +6,7 @@ type ThemeFilter = 'all' | 'builtin' | 'dark' | 'light' | 'hc' | 'custom';
 
 interface ThemePickerModalProps {
   open: boolean;
+  instant?: boolean;
   themes: ThemeCatalogItem[];
   activeThemeId: string;
   onSelectTheme: (id: string) => void;
@@ -33,6 +34,7 @@ const BASE_TYPE_LABELS: Record<ThemeCatalogItem['baseType'], string> = {
 
 export function ThemePickerModal({
   open,
+  instant = false,
   themes,
   activeThemeId,
   onSelectTheme,
@@ -122,7 +124,7 @@ export function ThemePickerModal({
 
   return (
     <div
-      className="dc-modal-backdrop"
+      className={`dc-modal-backdrop ${instant ? 'is-instant' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="VS Code テーマを選択"

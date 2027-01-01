@@ -23,6 +23,7 @@ export const DEFAULT_PREFERENCES: EditorPreferences = {
   fontSize: 13,
   lineHeight: 1.55,
   wordWrap: false,
+  wordWrapCustomized: false,
   ignoreWhitespace: false,
   tabSize: 2,
   diffModeOverride: null,
@@ -97,7 +98,11 @@ export function saveCustomThemes(themes: ThemeCatalogItem[]): void {
 
 export function loadPreferences(): EditorPreferences {
   const stored = readJson<Partial<EditorPreferences>>(KEYS.preferences, {});
-  return { ...DEFAULT_PREFERENCES, ...stored };
+  const wordWrapCustomized =
+    typeof stored.wordWrapCustomized === 'boolean'
+      ? stored.wordWrapCustomized
+      : stored.wordWrap === true;
+  return { ...DEFAULT_PREFERENCES, ...stored, wordWrapCustomized };
 }
 
 export function savePreferences(prefs: EditorPreferences): void {

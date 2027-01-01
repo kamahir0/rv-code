@@ -11,6 +11,7 @@ export type SidebarTab = 'prs' | 'files' | 'comments' | 'settings';
 interface ActivityBarProps {
   activeTab: SidebarTab;
   sidebarOpen: boolean;
+  hasActivePr: boolean;
   fileCount: number;
   draftCount: number;
   isPhone: boolean;
@@ -21,6 +22,7 @@ interface ActivityBarProps {
 export function ActivityBar({
   activeTab,
   sidebarOpen,
+  hasActivePr,
   fileCount,
   draftCount,
   isPhone,
@@ -36,15 +38,15 @@ export function ActivityBar({
           onClick={() => onSelectTab('prs')}
         >
           <IconPullRequest size={19} />
-          <span>PRs</span>
+          <span>PR</span>
         </button>
         <button
           type="button"
-          className={`dc-bottom-nav-btn ${sidebarOpen && activeTab === 'files' ? 'is-active' : ''}`}
+          className={`dc-bottom-nav-btn ${sidebarOpen && activeTab === 'files' ? 'is-active' : ''} ${!hasActivePr ? 'is-inactive-context' : ''}`}
           onClick={() => onSelectTab('files')}
         >
           <IconFiles size={19} />
-          <span>Files</span>
+          <span>ファイル</span>
           {fileCount > 0 && (
             <span className="dc-activity-badge tabular-nums" style={{ right: '18%', top: 4, bottom: 'auto' }}>
               {fileCount}
@@ -53,11 +55,11 @@ export function ActivityBar({
         </button>
         <button
           type="button"
-          className={`dc-bottom-nav-btn ${sidebarOpen && activeTab === 'comments' ? 'is-active' : ''}`}
+          className={`dc-bottom-nav-btn ${sidebarOpen && activeTab === 'comments' ? 'is-active' : ''} ${!hasActivePr ? 'is-inactive-context' : ''}`}
           onClick={() => onSelectTab('comments')}
         >
           <IconComment size={19} />
-          <span>Review</span>
+          <span>コメント</span>
           {draftCount > 0 && (
             <span className="dc-activity-badge tabular-nums" style={{ right: '18%', top: 4, bottom: 'auto' }}>
               {draftCount}
@@ -66,7 +68,7 @@ export function ActivityBar({
         </button>
         <button type="button" className="dc-bottom-nav-btn" onClick={onOpenThemePicker}>
           <IconTheme size={19} />
-          <span>Theme</span>
+          <span>テーマ</span>
         </button>
         <button
           type="button"
@@ -94,7 +96,7 @@ export function ActivityBar({
         </button>
         <button
           type="button"
-          className={`dc-activity-btn ${sidebarOpen && activeTab === 'files' ? 'is-active' : ''}`}
+          className={`dc-activity-btn ${sidebarOpen && activeTab === 'files' ? 'is-active' : ''} ${!hasActivePr ? 'is-inactive-context' : ''}`}
           onClick={() => onSelectTab('files')}
           aria-label="変更ファイル"
           title="変更ファイル"
@@ -104,7 +106,7 @@ export function ActivityBar({
         </button>
         <button
           type="button"
-          className={`dc-activity-btn ${sidebarOpen && activeTab === 'comments' ? 'is-active' : ''}`}
+          className={`dc-activity-btn ${sidebarOpen && activeTab === 'comments' ? 'is-active' : ''} ${!hasActivePr ? 'is-inactive-context' : ''}`}
           onClick={() => onSelectTab('comments')}
           aria-label="レビューコメント"
           title="レビューコメント"

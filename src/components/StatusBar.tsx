@@ -5,6 +5,7 @@ import { IconBranch, IconTheme } from './Icons';
 interface StatusBarProps {
   session: AuthSession | null;
   activePr: PrDetail | null;
+  isViewingDiff: boolean;
   activeLang: string | null;
   diffMode: DiffMode;
   viewedCount: number;
@@ -18,6 +19,7 @@ interface StatusBarProps {
 export function StatusBar({
   session,
   activePr,
+  isViewingDiff,
   activeLang,
   diffMode,
   viewedCount,
@@ -29,14 +31,14 @@ export function StatusBar({
 }: StatusBarProps) {
   const modeLabel = session
     ? session.mode === 'demo'
-      ? 'Demo Mode'
+      ? 'デモモード'
       : session.user.login
-    : 'Not Signed In';
+    : '未ログイン';
 
   return (
     <footer className="dc-statusbar" aria-label="ステータスバー">
       <div className="dc-statusbar-left">
-        <span className="dc-status-item">{isOffline ? 'Offline Cache' : modeLabel}</span>
+        <span className="dc-status-item">{isOffline ? 'オフラインキャッシュ' : modeLabel}</span>
         {activePr && (
           <span className="dc-status-item" title={`${activePr.baseRef} ← ${activePr.headRef}`}>
             <IconBranch size={12} />
@@ -47,23 +49,23 @@ export function StatusBar({
         )}
         {activePr && totalFiles > 0 && (
           <span className="dc-status-item tabular-nums">
-            {viewedCount}/{totalFiles} viewed
+            {viewedCount}/{totalFiles} 確認済み
           </span>
         )}
       </div>
 
       <div className="dc-statusbar-right">
-        {activePr && (
+        {activePr && isViewingDiff && (
           <button
             type="button"
             className="dc-status-item"
             onClick={onToggleDiffMode}
             title="差分モードを切替 (s)"
           >
-            {diffMode === 'split' ? 'Split Diff' : 'Unified Diff'}
+            {diffMode === 'split' ? 'Split' : 'Unified'}
           </button>
         )}
-        {activeLang && (
+        {isViewingDiff && activeLang && (
           <span className="dc-status-item">{languageDisplayLabel(activeLang)}</span>
         )}
         <button

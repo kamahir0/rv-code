@@ -2,22 +2,26 @@ import type { PendingDraftComment, ReviewComment } from '../types/github';
 import { IconClose } from './Icons';
 
 interface CommentsSidebarProps {
+  hasActivePr: boolean;
   reviewComments: ReviewComment[];
   drafts: PendingDraftComment[];
   isDrawer: boolean;
   onJumpToLocation: (path: string, line: number, side: 'LEFT' | 'RIGHT') => void;
   onDeleteDraft: (id: string) => void;
   onOpenReviewModal: () => void;
+  onOpenPrList: () => void;
   onCloseDrawer: () => void;
 }
 
 export function CommentsSidebar({
+  hasActivePr,
   reviewComments,
   drafts,
   isDrawer,
   onJumpToLocation,
   onDeleteDraft,
   onOpenReviewModal,
+  onOpenPrList,
   onCloseDrawer,
 }: CommentsSidebarProps) {
   return (
@@ -27,8 +31,7 @@ export function CommentsSidebar({
         {isDrawer && (
           <button
             type="button"
-            className="dc-icon-btn"
-            style={{ minWidth: 28, minHeight: 28, padding: 0, color: 'var(--vsc-sidebar-fg)' }}
+            className="dc-icon-btn dc-sidebar-icon-btn"
             onClick={onCloseDrawer}
             aria-label="サイドバーを閉じる"
           >
@@ -37,7 +40,15 @@ export function CommentsSidebar({
         )}
       </div>
 
-      <div className="dc-sidebar-scroll">
+      {!hasActivePr ? (
+        <div className="dc-empty-state" style={{ paddingTop: 40 }}>
+          <span>PR を選択するとレビューコメントが表示されます。</span>
+          <button type="button" className="dc-btn-secondary" onClick={onOpenPrList}>
+            PR 一覧を開く
+          </button>
+        </div>
+      ) : (
+        <div className="dc-sidebar-scroll">
         <section className="dc-settings-section">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span className="dc-sidebar-title">下書き ({drafts.length})</span>
@@ -135,7 +146,8 @@ export function CommentsSidebar({
             ))
           )}
         </section>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
