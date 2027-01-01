@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+  buildFullFileHunk,
   buildSplitRows,
   buildUnifiedRows,
   computeInlineWordDiff,
+  computeOverviewMarkers,
   extractSideSources,
   parseUnifiedPatch,
 } from '../src/lib/diffParser';
@@ -98,5 +100,90 @@ describe('diffParser', () => {
     const word = computeInlineWordDiff(' * old end */', ' * new end */');
     expect(word.oldSegments.some((s) => s.changed && s.text === 'old')).toBe(true);
     expect(word.newSegments.some((s) => s.changed && s.text === 'new')).toBe(true);
+  });
+
+  test('reconstructs full file diff preserving patch hunks and line numbers', () => {
+    const headContent = [
+      'line1',
+      'line2',
+      'line3',
+      'line4-changed',
+      'line5',
+      'line6-added',
+      'line7',
+      'line8',
+    ].join('\n');
+    const patch = [
+      '@@ -3,3 +3,4 @@',
+      ' line3',
+      '-line4',
+      '+line4-changed',
+      ' line5',
+      '+line6-added',
+    ].join('\n');
+
+    const hunks = parseUnifiedPatch(patch);
+    const full = buildFullFileHunk(hunks, headContent);
+    expect(full).not.toBeNull();
+    expect(full!.lines.map((l) => l.content)).toEqual([
+      'line1',
+      'line2',
+      'line3',
+      'line4',
+      'line4-changed',
+      'line5',
+      'line6-added',
+      'line7',
+      'line8',
+    ]);
+    expect(full!.lines[0]).toMatchObject({ kind: 'context', oldLine: 1, newLine: 1 });
+    expect(full!.lines[3]).toMatchObject({ kind: 'del', oldLine: 4, newLine: null });
+    expect(full!.lines[4]).toMatchObject({ kind: 'add', oldLine: null, newLine: 4 });
+    expect(full!.lines[6]).toMatchObject({ kind: 'add', oldLine: null, newLine: 6 });
+    expect(full!.lines[7]).toMatchObject({ kind: 'context', oldLine: 6, newLine: 7 });
+    expect(full!.lines[8]).toMatchObject({ kind: 'context', oldLine: 7, newLine: 8 });
+  });
+
+  test('preserves old and new line numbers on zero context add and delete hunks', () => {
+    const deleteHead = ['l1', 'l2', 'l3', 'l6', 'l7'].join('\n');
+    const deletePatch = ['@@ -4,2 +3,0 @@', '-l4', '-l5'].join('\n');
+    const deleteFull = buildFullFileHunk(parseUnifiedPatch(deletePatch), deleteHead);
+    expect(deleteFull).not.toBeNull();
+    expect(deleteFull!.lines.map((l) => [l.kind, l.oldLine, l.newLine])).toEqual([
+      ['context', 1, 1],
+      ['context', 2, 2],
+      ['context', 3, 3],
+      ['del', 4, null],
+      ['del', 5, null],
+      ['context', 6, 4],
+      ['context', 7, 5],
+    ]);
+
+    const addHead = ['l1', 'l2', 'l3', 'n4', 'n5', 'l4', 'l5'].join('\n');
+    const addPatch = ['@@ -3,0 +4,2 @@', '+n4', '+n5'].join('\n');
+    const addFull = buildFullFileHunk(parseUnifiedPatch(addPatch), addHead);
+    expect(addFull).not.toBeNull();
+    expect(addFull!.lines.map((l) => [l.kind, l.oldLine, l.newLine])).toEqual([
+      ['context', 1, 1],
+      ['context', 2, 2],
+      ['context', 3, 3],
+      ['add', null, 4],
+      ['add', null, 5],
+      ['context', 4, 6],
+      ['context', 5, 7],
+    ]);
+  });
+
+  test('computes overview ruler markers for changes and comments', () => {
+    const markers = computeOverviewMarkers([
+      { kind: 'context' },
+      { kind: 'add' },
+      { kind: 'add' },
+      { kind: 'context', hasComment: true },
+      { kind: 'del' },
+    ]);
+    expect(markers.some((m) => m.kind === 'add' && Math.abs(m.topPct - 20) < 0.01)).toBe(true);
+    expect(markers.some((m) => m.kind === 'comment' && Math.abs(m.topPct - 60) < 0.01)).toBe(true);
+    expect(markers.some((m) => m.kind === 'del' && Math.abs(m.topPct - 80) < 0.01)).toBe(true);
   });
 });

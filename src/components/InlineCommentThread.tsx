@@ -1,4 +1,5 @@
 import type { PendingDraftComment, ReviewComment } from '../types/github';
+import { MarkdownView } from './MarkdownView';
 import { IconClose } from './Icons';
 
 interface InlineCommentThreadProps {
@@ -48,7 +49,9 @@ export function InlineCommentThread({
             </span>
             <span>{new Date(c.createdAt).toLocaleString('ja-JP')}</span>
           </div>
-          <div className="dc-comment-body">{c.body}</div>
+          <div className="dc-comment-body">
+            <MarkdownView content={c.body} compact />
+          </div>
         </div>
       ))}
 
@@ -70,7 +73,9 @@ export function InlineCommentThread({
               <IconClose size={12} />
             </button>
           </div>
-          <div className="dc-comment-body">{d.body}</div>
+          <div className="dc-comment-body">
+            <MarkdownView content={d.body} compact />
+          </div>
         </div>
       ))}
 

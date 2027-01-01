@@ -2,9 +2,12 @@ import type {
   DiffHunk,
   DiffLine,
   InlineWordSegment,
+  OverviewMarker,
   SplitDiffRow,
   UnifiedDiffRow,
 } from '../types/github';
+
+export const MAX_FULL_FILE_LINES = 3500;
 
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 
@@ -220,11 +223,17 @@ function shouldSkipWhitespaceChange(oldText: string, newText: string): boolean {
  */
 export function buildSplitRows(
   hunk: DiffHunk,
-  hunkIndex: number,
+  _hunkIndex: number,
   options?: { ignoreWhitespace?: boolean },
 ): SplitDiffRow[] {
   const ignoreWhitespace = options?.ignoreWhitespace ?? false;
   const rows: SplitDiffRow[] = [];
+  const usedKeys = new Map<string, number>();
+  const nextKey = (base: string): string => {
+    const count = usedKeys.get(base) ?? 0;
+    usedKeys.set(base, count + 1);
+    return count === 0 ? base : `${base}#${count}`;
+  };
   const lines = hunk.lines;
   let i = 0;
 
@@ -232,8 +241,9 @@ export function buildSplitRows(
     const line = lines[i];
     if (line.kind === 'context') {
       rows.push({
-        key: `h${hunkIndex}-ctx-${i}`,
+        key: nextKey(`s-ctx-${line.oldLine ?? 'x'}-${line.newLine ?? 'x'}`),
         isModifiedPair: false,
+        hunkAnchorIndex: line.hunkAnchorIndex,
         left: {
           kind: 'context',
           content: line.content,
@@ -262,12 +272,14 @@ export function buildSplitRows(
     for (let k = 0; k < count; k++) {
       const d = dels[k];
       const a = adds[k];
+      const anchor = d?.hunkAnchorIndex ?? a?.hunkAnchorIndex;
 
       if (d && a) {
         if (ignoreWhitespace && shouldSkipWhitespaceChange(d.content, a.content)) {
           rows.push({
-            key: `h${hunkIndex}-ws-${i}-${k}`,
+            key: nextKey(`s-ws-${d.oldLine ?? 'x'}-${a.newLine ?? 'x'}`),
             isModifiedPair: false,
+            hunkAnchorIndex: anchor,
             left: {
               kind: 'context',
               content: d.content,
@@ -285,8 +297,9 @@ export function buildSplitRows(
         }
         const wordDiff = computeInlineWordDiff(d.content, a.content);
         rows.push({
-          key: `h${hunkIndex}-mod-${i}-${k}`,
+          key: nextKey(`s-mod-${d.oldLine ?? 'x'}-${a.newLine ?? 'x'}`),
           isModifiedPair: true,
+          hunkAnchorIndex: anchor,
           left: {
             kind: 'del',
             content: d.content,
@@ -306,8 +319,9 @@ export function buildSplitRows(
         });
       } else if (d) {
         rows.push({
-          key: `h${hunkIndex}-del-${i}-${k}`,
+          key: nextKey(`s-del-${d.oldLine ?? 'x'}`),
           isModifiedPair: false,
+          hunkAnchorIndex: anchor,
           left: {
             kind: 'del',
             content: d.content,
@@ -324,8 +338,9 @@ export function buildSplitRows(
         });
       } else if (a) {
         rows.push({
-          key: `h${hunkIndex}-add-${i}-${k}`,
+          key: nextKey(`s-add-${a.newLine ?? 'x'}`),
           isModifiedPair: false,
+          hunkAnchorIndex: anchor,
           left: {
             kind: 'spacer',
             content: '',
@@ -349,11 +364,17 @@ export function buildSplitRows(
 
 export function buildUnifiedRows(
   hunk: DiffHunk,
-  hunkIndex: number,
+  _hunkIndex: number,
   options?: { ignoreWhitespace?: boolean },
 ): UnifiedDiffRow[] {
   const ignoreWhitespace = options?.ignoreWhitespace ?? false;
   const rows: UnifiedDiffRow[] = [];
+  const usedKeys = new Map<string, number>();
+  const nextKey = (base: string): string => {
+    const count = usedKeys.get(base) ?? 0;
+    usedKeys.set(base, count + 1);
+    return count === 0 ? base : `${base}#${count}`;
+  };
   const lines = hunk.lines;
   let i = 0;
 
@@ -361,13 +382,14 @@ export function buildUnifiedRows(
     const line = lines[i];
     if (line.kind === 'context') {
       rows.push({
-        key: `u-h${hunkIndex}-ctx-${i}`,
+        key: nextKey(`u-ctx-${line.oldLine ?? 'x'}-${line.newLine ?? 'x'}`),
         kind: 'context',
         content: line.content,
         oldLine: line.oldLine,
         newLine: line.newLine,
         sourceIndex: line.newIndex ?? line.oldIndex ?? null,
         noNewline: line.noNewline,
+        hunkAnchorIndex: line.hunkAnchorIndex,
       });
       i++;
       continue;
@@ -396,7 +418,7 @@ export function buildUnifiedRows(
     dels.forEach((d, idx) => {
       if (skipped.has(idx)) return;
       rows.push({
-        key: `u-h${hunkIndex}-del-${i}-${idx}`,
+        key: nextKey(`u-del-${d.oldLine ?? 'x'}`),
         kind: 'del',
         content: d.content,
         oldLine: d.oldLine,
@@ -404,23 +426,25 @@ export function buildUnifiedRows(
         sourceIndex: d.oldIndex ?? null,
         segments: delSegments[idx],
         noNewline: d.noNewline,
+        hunkAnchorIndex: d.hunkAnchorIndex,
       });
     });
 
     adds.forEach((a, idx) => {
       if (skipped.has(idx)) {
         rows.push({
-          key: `u-h${hunkIndex}-ws-${i}-${idx}`,
+          key: nextKey(`u-ws-${dels[idx].oldLine ?? 'x'}-${a.newLine ?? 'x'}`),
           kind: 'context',
           content: a.content,
           oldLine: dels[idx].oldLine,
           newLine: a.newLine,
           sourceIndex: a.newIndex ?? null,
+          hunkAnchorIndex: dels[idx].hunkAnchorIndex ?? a.hunkAnchorIndex,
         });
         return;
       }
       rows.push({
-        key: `u-h${hunkIndex}-add-${i}-${idx}`,
+        key: nextKey(`u-add-${a.newLine ?? 'x'}`),
         kind: 'add',
         content: a.content,
         oldLine: null,
@@ -428,9 +452,173 @@ export function buildUnifiedRows(
         sourceIndex: a.newIndex ?? null,
         segments: addSegments[idx],
         noNewline: a.noNewline,
+        hunkAnchorIndex: a.hunkAnchorIndex,
       });
     });
   }
 
   return rows;
+}
+
+/**
+ * GitHub パッチのハンク群と head ファイル全文を結合し、VS Code 標準に近い
+ * ファイル全体の差分ハンク（正確な旧/新行番号・Shiki 連続インデックス・ハンク位置アンカー付き）を再構成する。
+ * 経緯: vscode-full-diff-and-tree / テスト: reconstructs full file diff preserving patch hunks and line numbers
+ */
+export function buildFullFileHunk(
+  hunks: DiffHunk[],
+  headContent: string | null | undefined,
+): DiffHunk | null {
+  if (!headContent || hunks.length === 0) return null;
+
+  const normalized = headContent.replace(/\r\n/g, '\n');
+  const headLines = normalized.split('\n');
+  if (headLines.length > 1 && headLines[headLines.length - 1] === '') {
+    headLines.pop();
+  }
+  if (headLines.length === 0 || headLines.length > MAX_FULL_FILE_LINES) return null;
+
+  const sortedHunks = [...hunks].sort((a, b) => a.newStart - b.newStart);
+  let maxParsedNewLine = 0;
+  for (const hunk of sortedHunks) {
+    for (const line of hunk.lines) {
+      if (line.newLine !== null && line.newLine > maxParsedNewLine) {
+        maxParsedNewLine = line.newLine;
+      }
+    }
+  }
+  if (maxParsedNewLine > headLines.length) {
+    return null;
+  }
+
+  const lines: DiffLine[] = [];
+  let cursorNew = 1;
+  let delta = 0; // oldLine = newLine - delta
+  let oldIndex = 0;
+  let newIndex = 0;
+
+  const pushUnchangedUntil = (exclusiveNewEnd: number) => {
+    const limit = Math.min(exclusiveNewEnd, headLines.length + 1);
+    while (cursorNew < limit) {
+      const content = headLines[cursorNew - 1] ?? '';
+      lines.push({
+        kind: 'context',
+        content,
+        oldLine: cursorNew - delta,
+        newLine: cursorNew,
+        oldIndex: oldIndex++,
+        newIndex: newIndex++,
+      });
+      cursorNew++;
+    }
+  };
+
+  sortedHunks.forEach((hunk, hunkIdx) => {
+    // Pure deletion hunks (newLines === 0) anchor newStart on the unchanged line before the deletion.
+    const targetStart =
+      hunk.newLines === 0 ? (hunk.newStart === 0 ? 1 : hunk.newStart + 1) : Math.max(1, hunk.newStart);
+    if (targetStart > cursorNew) {
+      pushUnchangedUntil(targetStart);
+    }
+
+    const anchorPos = hunk.lines.findIndex((l) => l.kind !== 'context');
+    const chosenAnchor = anchorPos >= 0 ? anchorPos : 0;
+
+    hunk.lines.forEach((line, lineIdx) => {
+      const hunkAnchorIndex = lineIdx === chosenAnchor ? hunkIdx : undefined;
+      if (line.kind === 'add') {
+        lines.push({
+          kind: 'add',
+          content: line.content,
+          oldLine: null,
+          newLine: line.newLine,
+          noNewline: line.noNewline,
+          newIndex: newIndex++,
+          hunkAnchorIndex,
+        });
+        if (line.newLine !== null && line.newLine >= cursorNew) {
+          cursorNew = line.newLine + 1;
+        }
+      } else if (line.kind === 'del') {
+        lines.push({
+          kind: 'del',
+          content: line.content,
+          oldLine: line.oldLine,
+          newLine: null,
+          noNewline: line.noNewline,
+          oldIndex: oldIndex++,
+          hunkAnchorIndex,
+        });
+      } else {
+        lines.push({
+          kind: 'context',
+          content: line.content,
+          oldLine: line.oldLine,
+          newLine: line.newLine,
+          noNewline: line.noNewline,
+          oldIndex: oldIndex++,
+          newIndex: newIndex++,
+          hunkAnchorIndex,
+        });
+        if (line.newLine !== null && line.newLine >= cursorNew) {
+          cursorNew = line.newLine + 1;
+        }
+      }
+    });
+
+    // Recompute old/new offset from actual hunk counts (handles zero-context add/delete hunks).
+    const nextOldLine = hunk.oldLines === 0 ? hunk.oldStart + 1 : hunk.oldStart + hunk.oldLines;
+    delta = cursorNew - nextOldLine;
+  });
+
+  pushUnchangedUntil(headLines.length + 1);
+
+  return {
+    header: `@@ -1,${Math.max(0, oldIndex)} +1,${Math.max(0, newIndex)} @@`,
+    oldStart: 1,
+    oldLines: oldIndex,
+    newStart: 1,
+    newLines: newIndex,
+    contextLabel: 'full-file',
+    lines,
+  };
+}
+
+export function computeOverviewMarkers(
+  rows: Array<{ kind: 'context' | 'add' | 'del' | 'mod'; hasComment?: boolean }>,
+): OverviewMarker[] {
+  const total = rows.length;
+  if (total === 0) return [];
+
+  const markers: OverviewMarker[] = [];
+  const pushSpan = (start: number, end: number, kind: OverviewMarker['kind']) => {
+    const topPct = (start / total) * 100;
+    const rawHeight = ((end - start + 1) / total) * 100;
+    markers.push({
+      topPct,
+      heightPct: Math.max(0.9, Math.min(100 - topPct, rawHeight)),
+      kind,
+    });
+  };
+
+  let spanStart = -1;
+  let spanKind: 'add' | 'del' | 'mod' | null = null;
+  for (let i = 0; i < total; i++) {
+    const row = rows[i];
+    if (row.hasComment) {
+      pushSpan(i, i, 'comment');
+    }
+    const changeKind = row.kind === 'context' ? null : row.kind;
+    if (changeKind === spanKind) continue;
+    if (spanKind !== null && spanStart >= 0) {
+      pushSpan(spanStart, i - 1, spanKind);
+    }
+    spanKind = changeKind;
+    spanStart = changeKind !== null ? i : -1;
+  }
+  if (spanKind !== null && spanStart >= 0) {
+    pushSpan(spanStart, total - 1, spanKind);
+  }
+
+  return markers;
 }

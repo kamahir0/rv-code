@@ -24,6 +24,8 @@ export const DEFAULT_PREFERENCES: EditorPreferences = {
   lineHeight: 1.55,
   wordWrap: false,
   wordWrapCustomized: false,
+  fullFileDiff: true,
+  excludedExtensions: [],
   ignoreWhitespace: false,
   tabSize: 2,
   diffModeOverride: null,

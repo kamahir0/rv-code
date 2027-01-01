@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  DiffHunk,
   DiffMode,
   FileAnalysis,
   InlineWordSegment,
@@ -9,14 +10,17 @@ import type {
 } from '../types/github';
 import type { HighlightToken, ThemeCatalogItem } from '../types/theme';
 import {
+  buildFullFileHunk,
   buildSplitRows,
   buildUnifiedRows,
+  computeOverviewMarkers,
   extractSideSources,
   parseUnifiedPatch,
 } from '../lib/diffParser';
 import { highlightCodeLines } from '../lib/highlighter';
 import { detectLanguage, languageDisplayLabel } from '../lib/langMap';
 import { InlineCommentThread } from './InlineCommentThread';
+import { OverviewRuler } from './OverviewRuler';
 import { IconCheck, IconWarning, IconWrap } from './Icons';
 
 interface DiffViewerProps {
@@ -24,6 +28,7 @@ interface DiffViewerProps {
   analysis?: FileAnalysis;
   theme: ThemeCatalogItem;
   diffMode: DiffMode;
+  fullFileDiff: boolean;
   wordWrap: boolean;
   ignoreWhitespace: boolean;
   viewed: boolean;
@@ -37,6 +42,7 @@ interface DiffViewerProps {
   canExpandContext: boolean;
   onLoadFullFile: () => Promise<string>;
   onToggleViewed: () => void;
+  onToggleFullFileDiff: () => void;
   onToggleWordWrap: () => void;
   onToggleIgnoreWhitespace: () => void;
   onAddDraft: (line: number, side: 'LEFT' | 'RIGHT', body: string) => void;
@@ -55,8 +61,6 @@ function renderHighlightedLine(
 ) {
   if (!content) return '\u00a0';
 
-  // If there are intra-line word diff segments, overlay changed spans accurately
-  // while preserving syntax colors per character range.
   if (segments && segments.some((s) => s.changed)) {
     const charColors: Array<{ color?: string; fontStyle?: number }> = [];
     if (tokens) {
@@ -81,7 +85,6 @@ function renderHighlightedLine(
         );
       }
 
-      // Group adjacent chars sharing identical color+fontStyle inside segment
       const runs: Array<{ text: string; color?: string; fontStyle?: number }> = [];
       for (let i = 0; i < seg.text.length; i++) {
         const meta = charColors[segStart + i] ?? {};
@@ -137,6 +140,7 @@ export function DiffViewer({
   analysis,
   theme,
   diffMode,
+  fullFileDiff,
   wordWrap,
   ignoreWhitespace,
   viewed,
@@ -150,46 +154,93 @@ export function DiffViewer({
   canExpandContext,
   onLoadFullFile,
   onToggleViewed,
+  onToggleFullFileDiff,
   onToggleWordWrap,
   onToggleIgnoreWhitespace,
   onAddDraft,
   onDeleteDraft,
   onHunkCountChange,
 }: DiffViewerProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const lang = useMemo(() => detectLanguage(file.filename), [file.filename]);
-  const hunks = useMemo(() => parseUnifiedPatch(file.patch), [file.patch]);
-  const sideSources = useMemo(() => extractSideSources(hunks), [hunks]);
+  const patchHunks = useMemo(() => parseUnifiedPatch(file.patch), [file.patch]);
 
-  const [oldTokens, setOldTokens] = useState<HighlightToken[][]>([]);
-  const [newTokens, setNewTokens] = useState<HighlightToken[][]>([]);
+  const [fullFileContent, setFullFileContent] = useState<string | null>(null);
+  const [fullFileLoading, setFullFileLoading] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(54);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const [composerAt, setComposerAt] = useState<{ line: number; side: 'LEFT' | 'RIGHT' } | null>(
     null,
   );
-  const [expandedContext, setExpandedContext] = useState<Record<number, string[]>>({});
-  const [expandingIdx, setExpandingIdx] = useState<number | null>(null);
-  const [expandError, setExpandError] = useState<string | null>(null);
-  const [fullFileLines, setFullFileLines] = useState<string[] | null>(null);
+  const [oldTokens, setOldTokens] = useState<HighlightToken[][]>([]);
+  const [newTokens, setNewTokens] = useState<HighlightToken[][]>([]);
 
-  function composerDraftKey(line: number, side: 'LEFT' | 'RIGHT'): string {
-    return `${draftScopeKey}:${file.filename}:${side}:${line}`;
-  }
-
-  function toggleComposer(line: number, side: 'LEFT' | 'RIGHT') {
-    setComposerAt((prev) =>
-      prev && prev.line === line && prev.side === side ? null : { line, side },
-    );
-  }
+  const isSingleSideFile = file.status === 'added' || file.status === 'removed';
+  const effectiveMode: 'split' | 'unified' | 'single' = isSingleSideFile ? 'single' : diffMode;
 
   useEffect(() => {
-    onHunkCountChange?.(hunks.length);
-  }, [hunks.length, onHunkCountChange]);
+    onHunkCountChange?.(patchHunks.length);
+  }, [patchHunks.length, onHunkCountChange]);
 
   useEffect(() => {
     setComposerAt(null);
-    setExpandedContext({});
-    setExpandError(null);
-    setFullFileLines(null);
+    setFullFileContent(null);
   }, [file.filename, file.sha]);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => setHeaderHeight(Math.round(el.getBoundingClientRect().height));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Automatically load full file content when full-file diff mode is enabled (VS Code parity).
+  useEffect(() => {
+    if (!fullFileDiff || !canExpandContext || file.isBinary || isSingleSideFile) return;
+    let cancelled = false;
+    setFullFileLoading(true);
+
+    onLoadFullFile()
+      .then((content) => {
+        if (!cancelled && content) {
+          setFullFileContent(content);
+        }
+      })
+      .catch(() => {
+        // Silently fall back to patch-only view if content fetch fails (e.g., offline or large file).
+      })
+      .finally(() => {
+        if (!cancelled) setFullFileLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    canExpandContext,
+    file.filename,
+    file.isBinary,
+    file.sha,
+    fullFileDiff,
+    isSingleSideFile,
+    onLoadFullFile,
+  ]);
+
+  const fullFileHunk = useMemo<DiffHunk | null>(() => {
+    if (!fullFileDiff || !fullFileContent || isSingleSideFile) return null;
+    return buildFullFileHunk(patchHunks, fullFileContent);
+  }, [fullFileContent, fullFileDiff, isSingleSideFile, patchHunks]);
+
+  const activeHunks = useMemo<DiffHunk[]>(
+    () => (fullFileHunk ? [fullFileHunk] : patchHunks),
+    [fullFileHunk, patchHunks],
+  );
+  const isShowingFullFile = Boolean(fullFileHunk);
+
+  const sideSources = useMemo(() => extractSideSources(activeHunks), [activeHunks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -237,37 +288,73 @@ export function DiffViewer({
     [drafts, file.filename],
   );
 
-  async function handleExpandBefore(hunkIdx: number) {
-    const hunk = hunks[hunkIdx];
-    if (!hunk || expandingIdx !== null) return;
-    setExpandingIdx(hunkIdx);
-    setExpandError(null);
-    try {
-      let lines = fullFileLines;
-      if (!lines) {
-        const content = await onLoadFullFile();
-        if (!content) {
-          setExpandError('このファイルの全体ソースを取得できませんでした。');
-          return;
+  function composerDraftKey(line: number, side: 'LEFT' | 'RIGHT'): string {
+    return `${draftScopeKey}:${file.filename}:${side}:${line}`;
+  }
+
+  function toggleComposer(line: number, side: 'LEFT' | 'RIGHT') {
+    setComposerAt((prev) =>
+      prev && prev.line === line && prev.side === side ? null : { line, side },
+    );
+  }
+
+  const hasCommentAt = (line: number | null, side: 'LEFT' | 'RIGHT') => {
+    if (line === null) return false;
+    return (
+      fileComments.some((c) => c.line === line && c.side === side) ||
+      fileDrafts.some((d) => d.line === line && d.side === side)
+    );
+  };
+
+  const renderedSections = useMemo(() => {
+    return activeHunks.map((hunk, hunkIdx) => {
+      if (effectiveMode === 'split') {
+        const rows = buildSplitRows(hunk, hunkIdx, { ignoreWhitespace });
+        return { hunk, hunkIdx, splitRows: rows, unifiedRows: null };
+      }
+      const rows = buildUnifiedRows(hunk, hunkIdx, { ignoreWhitespace });
+      return { hunk, hunkIdx, splitRows: null, unifiedRows: rows };
+    });
+  }, [activeHunks, effectiveMode, ignoreWhitespace]);
+
+  const overviewMarkers = useMemo(() => {
+    const flat: Array<{ kind: 'context' | 'add' | 'del' | 'mod'; hasComment?: boolean }> = [];
+    for (const sec of renderedSections) {
+      if (sec.splitRows) {
+        for (const r of sec.splitRows) {
+          const kind =
+            r.isModifiedPair
+              ? 'mod'
+              : r.right.kind === 'add'
+                ? 'add'
+                : r.left.kind === 'del'
+                  ? 'del'
+                  : 'context';
+          flat.push({
+            kind,
+            hasComment:
+              hasCommentAt(r.left.lineNumber, 'LEFT') || hasCommentAt(r.right.lineNumber, 'RIGHT'),
+          });
         }
-        lines = content.replace(/\r\n/g, '\n').split('\n');
-        setFullFileLines(lines);
+      } else if (sec.unifiedRows) {
+        for (const r of sec.unifiedRows) {
+          const side: 'LEFT' | 'RIGHT' = r.kind === 'del' ? 'LEFT' : 'RIGHT';
+          const num = r.kind === 'del' ? r.oldLine : r.newLine;
+          flat.push({
+            kind: r.kind,
+            hasComment: hasCommentAt(num, side) || (r.kind === 'context' && hasCommentAt(r.oldLine, 'LEFT')),
+          });
+        }
       }
-      const prevEnd =
-        hunkIdx > 0 ? hunks[hunkIdx - 1].newStart + hunks[hunkIdx - 1].newLines - 1 : 0;
-      const startLine = Math.max(prevEnd + 1, 1);
-      const endLine = hunk.newStart - 1;
-      if (endLine >= startLine) {
-        setExpandedContext((prev) => ({
-          ...prev,
-          [hunkIdx]: lines!.slice(startLine - 1, endLine),
-        }));
-      }
-    } catch (err) {
-      setExpandError(err instanceof Error ? err.message : 'コンテキストの展開に失敗しました。');
-    } finally {
-      setExpandingIdx(null);
     }
+    return computeOverviewMarkers(flat);
+  }, [fileComments, fileDrafts, renderedSections]);
+
+  function handleSeekRatio(ratio: number) {
+    const scrollEl = rootRef.current?.closest('.dc-editor-content');
+    if (!scrollEl) return;
+    const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    scrollEl.scrollTo({ top: maxScroll * ratio, behavior: 'auto' });
   }
 
   function renderThreadIfNeeded(
@@ -310,8 +397,12 @@ export function DiffViewer({
   }
 
   return (
-    <div className="dc-diff-wrapper">
-      <div className="dc-diff-header">
+    <div
+      className="dc-diff-wrapper"
+      ref={rootRef}
+      style={{ '--dc-diff-header-h': `${headerHeight}px` } as React.CSSProperties}
+    >
+      <div className="dc-diff-header" ref={headerRef}>
         <div className="dc-diff-file-info">
           <span className="dc-diff-filepath">{file.filename}</span>
           {file.previousFilename && (
@@ -326,7 +417,14 @@ export function DiffViewer({
           <span className="dc-hide-compact" style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>
             {languageDisplayLabel(lang)}
           </span>
-          <span className="dc-diff-hint dc-hide-compact">行番号タップでコメント</span>
+          {isSingleSideFile && (
+            <span className="dc-risk-pill is-info">
+              {file.status === 'added' ? '新規・全幅' : '削除・全幅'}
+            </span>
+          )}
+          {fullFileLoading && (
+            <span style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>全文読込中...</span>
+          )}
           {analysis?.risks.map((risk) => (
             <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>
               <IconWarning size={11} />
@@ -336,6 +434,17 @@ export function DiffViewer({
         </div>
 
         <div className="dc-diff-actions">
+          {!isSingleSideFile && canExpandContext && !file.isBinary && (
+            <button
+              type="button"
+              className={`dc-diff-toggle ${fullFileDiff ? 'is-active' : ''}`}
+              onClick={onToggleFullFileDiff}
+              aria-pressed={fullFileDiff}
+              title="ファイル全体表示 / 差分ハンクのみ表示を切替"
+            >
+              <span>{fullFileDiff ? '全体表示' : '差分のみ'}</span>
+            </button>
+          )}
           <button
             type="button"
             className={`dc-diff-toggle ${wordWrap ? 'is-active' : ''}`}
@@ -365,18 +474,12 @@ export function DiffViewer({
         </div>
       </div>
 
-      {expandError && (
-        <div className="dc-error-banner" role="alert" style={{ margin: '8px 12px' }}>
-          {expandError}
-        </div>
-      )}
-
       {file.isBinary ? (
         <div className="dc-diff-notice">
           <strong>バイナリファイル</strong>
           <span>テキスト差分を表示できません。必要に応じて GitHub で確認してください。</span>
         </div>
-      ) : hunks.length === 0 ? (
+      ) : activeHunks.length === 0 ? (
         <div className="dc-diff-notice">
           <strong>
             {file.status === 'renamed' ? '内容変更なしのリネーム' : '表示できる差分パッチがありません'}
@@ -384,42 +487,21 @@ export function DiffViewer({
           <span>大きなファイルまたは空白のみの差分の可能性があります。</span>
         </div>
       ) : (
-        <div className="dc-diff-scroll">
-          {hunks.map((hunk, hunkIdx) => {
-            const expanded = expandedContext[hunkIdx];
-            const prevEnd =
-              hunkIdx > 0 ? hunks[hunkIdx - 1].newStart + hunks[hunkIdx - 1].newLines - 1 : 0;
-            const gapLines = hunk.newStart - 1 - prevEnd;
-            const canExpand = canExpandContext && gapLines > 0 && !expanded;
-
-            return (
-              <section key={hunk.header} className="dc-diff-hunk" data-hunk-index={hunkIdx}>
-                <div className="dc-hunk-header">
-                  <span className="dc-hunk-header-text">{hunk.header}</span>
-                  {canExpand && (
-                    <button
-                      type="button"
-                      className="dc-expand-btn"
-                      onClick={() => handleExpandBefore(hunkIdx)}
-                      disabled={expandingIdx === hunkIdx}
-                    >
-                      {expandingIdx === hunkIdx ? '読込中...' : `上 ${gapLines} 行を展開`}
-                    </button>
-                  )}
-                </div>
-
-                {expanded && expanded.length > 0 && (
-                  <div className="dc-expanded-code">
-                    {expanded.map((lineText, idx) => (
-                      <div key={idx} className="dc-expanded-line">
-                        <span className="dc-expanded-num tabular-nums">{prevEnd + idx + 1}</span>
-                        <span>{lineText || '\u00a0'}</span>
-                      </div>
-                    ))}
+        <div className="dc-diff-body-wrap">
+          <div className="dc-diff-scroll">
+            {renderedSections.map(({ hunk, hunkIdx, splitRows, unifiedRows }) => (
+              <section
+                key={`hunk-${hunkIdx}`}
+                className="dc-diff-hunk"
+                data-hunk-index={isShowingFullFile ? undefined : hunkIdx}
+              >
+                {!isShowingFullFile && (
+                  <div className="dc-hunk-header">
+                    <span className="dc-hunk-header-text">{hunk.header}</span>
                   </div>
                 )}
 
-                {diffMode === 'split' ? (
+                {effectiveMode === 'split' && splitRows ? (
                   <table className="dc-diff-table is-split">
                     <colgroup>
                       <col className="dc-split-col-num" />
@@ -428,7 +510,7 @@ export function DiffViewer({
                       <col className="dc-split-col-code" />
                     </colgroup>
                     <tbody>
-                      {buildSplitRows(hunk, hunkIdx, { ignoreWhitespace }).map((row) => {
+                      {splitRows.map((row) => {
                         const leftTokens =
                           row.left.sourceIndex !== null ? oldTokens[row.left.sourceIndex] : undefined;
                         const rightTokens =
@@ -438,7 +520,13 @@ export function DiffViewer({
 
                         return (
                           <Fragment key={row.key}>
-                            <tr>
+                            <tr
+                              data-hunk-index={
+                                isShowingFullFile && row.hunkAnchorIndex !== undefined
+                                  ? row.hunkAnchorIndex
+                                  : undefined
+                              }
+                            >
                               <td
                                 className={`dc-gutter ${row.left.kind === 'del' ? 'is-del' : ''} ${row.left.kind === 'spacer' ? 'dc-cell-spacer' : ''}`}
                                 data-old-line={row.left.lineNumber ?? undefined}
@@ -550,7 +638,79 @@ export function DiffViewer({
                       })}
                     </tbody>
                   </table>
-                ) : (
+                ) : effectiveMode === 'single' && unifiedRows ? (
+                  <table className={`dc-diff-table is-single-pane ${wordWrap ? '' : 'is-nowrap'}`}>
+                    <colgroup>
+                      <col className="dc-unified-col-num" />
+                      <col className="dc-unified-col-sign" />
+                      <col />
+                    </colgroup>
+                    <tbody>
+                      {unifiedRows.map((row) => {
+                        const tokens =
+                          row.sourceIndex !== null
+                            ? row.kind === 'del'
+                              ? oldTokens[row.sourceIndex]
+                              : newTokens[row.sourceIndex]
+                            : undefined;
+                        const side: 'LEFT' | 'RIGHT' = file.status === 'removed' ? 'LEFT' : 'RIGHT';
+                        const commentLine = file.status === 'removed' ? row.oldLine : row.newLine;
+                        return (
+                          <Fragment key={row.key}>
+                            <tr
+                              className={
+                                row.kind === 'add'
+                                  ? 'dc-row-add'
+                                  : row.kind === 'del'
+                                    ? 'dc-row-del'
+                                    : undefined
+                              }
+                            >
+                              <td
+                                className={`dc-gutter is-unified ${row.kind === 'del' ? 'is-del' : row.kind === 'add' ? 'is-add' : ''}`}
+                                data-old-line={side === 'LEFT' ? commentLine ?? undefined : undefined}
+                                data-new-line={side === 'RIGHT' ? commentLine ?? undefined : undefined}
+                                onClick={() =>
+                                  commentLine !== null && toggleComposer(commentLine, side)
+                                }
+                              >
+                                {commentLine !== null && (
+                                  <button
+                                    type="button"
+                                    className="dc-gutter-add-btn"
+                                    aria-label={`行 ${commentLine} にコメント`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleComposer(commentLine, side);
+                                    }}
+                                  >
+                                    +
+                                  </button>
+                                )}
+                                {commentLine ?? ''}
+                              </td>
+                              <td className="dc-sign-cell">
+                                {row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' '}
+                              </td>
+                              <td className={`dc-code-cell ${wordWrap ? 'is-wrap' : ''}`}>
+                                {renderHighlightedLine(
+                                  row.content,
+                                  tokens,
+                                  row.segments,
+                                  row.kind === 'del' ? 'dc-word-del' : 'dc-word-add',
+                                )}
+                                {row.noNewline && (
+                                  <span className="dc-no-newline">No newline</span>
+                                )}
+                              </td>
+                            </tr>
+                            {renderThreadIfNeeded(commentLine, side, row.content, 3)}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : unifiedRows ? (
                   <table className={`dc-diff-table is-unified ${wordWrap ? '' : 'is-nowrap'}`}>
                     <colgroup>
                       <col className="dc-unified-col-num" />
@@ -559,7 +719,7 @@ export function DiffViewer({
                       <col />
                     </colgroup>
                     <tbody>
-                      {buildUnifiedRows(hunk, hunkIdx, { ignoreWhitespace }).map((row) => {
+                      {unifiedRows.map((row) => {
                         const tokens =
                           row.sourceIndex !== null
                             ? row.kind === 'del'
@@ -577,6 +737,11 @@ export function DiffViewer({
                                   : row.kind === 'del'
                                     ? 'dc-row-del'
                                     : undefined
+                              }
+                              data-hunk-index={
+                                isShowingFullFile && row.hunkAnchorIndex !== undefined
+                                  ? row.hunkAnchorIndex
+                                  : undefined
                               }
                             >
                               <td
@@ -633,10 +798,12 @@ export function DiffViewer({
                       })}
                     </tbody>
                   </table>
-                )}
+                ) : null}
               </section>
-            );
-          })}
+            ))}
+          </div>
+
+          <OverviewRuler markers={overviewMarkers} onSeekRatio={handleSeekRatio} />
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@ interface TitleBarProps {
   isSignedIn: boolean;
   activePr: PrDetail | null;
   isViewingDiff: boolean;
+  isSingleSideFile?: boolean;
   diffMode: DiffMode;
   activeThemeName: string;
   draftCount: number;
@@ -27,6 +28,7 @@ export function TitleBar({
   isSignedIn,
   activePr,
   isViewingDiff,
+  isSingleSideFile = false,
   diffMode,
   activeThemeName,
   draftCount,
@@ -78,7 +80,7 @@ export function TitleBar({
       </div>
 
       <div className="dc-titlebar-right">
-        {activePr && isViewingDiff && (
+        {activePr && isViewingDiff && !isSingleSideFile && (
           <div className="dc-segmented dc-hide-phone" role="group" aria-label="差分表示モード">
             <button
               type="button"

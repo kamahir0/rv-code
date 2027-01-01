@@ -135,6 +135,7 @@ export function App() {
   const [hunkCount, setHunkCount] = useState(0);
   const [currentHunkIndex, setCurrentHunkIndex] = useState(-1);
   const [inlineDraftTexts, setInlineDraftTexts] = useState<Record<string, string>>({});
+  const fullFileCacheRef = useRef<Map<string, string>>(new Map());
   const drawerRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
     active: boolean;
@@ -437,6 +438,7 @@ export function App() {
     setViewedFiles([]);
     setDrafts([]);
     setInlineDraftTexts({});
+    fullFileCacheRef.current.clear();
     setCachedPrCount(0);
     setSidebarOpen(false);
     showToast('ログアウトしました');
@@ -530,6 +532,29 @@ export function App() {
             ? prev
             : [...prev, filename]
           : prev.filter((f) => f !== filename);
+        saveViewedFiles(scope, next);
+        return next;
+      });
+    },
+    [activePr],
+  );
+
+  const handleSetFilesViewed = useCallback(
+    (filenames: string[], isViewed: boolean) => {
+      if (!activePr || filenames.length === 0) return;
+      const scope = viewedScopeKey(
+        activePr.owner,
+        activePr.repo,
+        activePr.number,
+        activePr.headSha,
+      );
+      setViewedFiles((prev) => {
+        const nextSet = new Set(prev);
+        for (const f of filenames) {
+          if (isViewed) nextSet.add(f);
+          else nextSet.delete(f);
+        }
+        const next = [...nextSet];
         saveViewedFiles(scope, next);
         return next;
       });
@@ -703,21 +728,53 @@ export function App() {
     [activePr, session, showToast],
   );
 
+  const activePrOwner = activePr?.owner ?? null;
+  const activePrRepo = activePr?.repo ?? null;
+  const activePrNumber = activePr?.number ?? null;
+  const activePrHeadSha = activePr?.headSha ?? null;
+  const activePrBaseSha = activePr?.baseSha ?? null;
+  const activePrIsDemo = activePr?.isDemo ?? false;
+  const activeFileName = activeFile?.filename ?? null;
+  const activeFileStatus = activeFile?.status ?? null;
+  const sessionToken = session?.token ?? null;
+  const isSingleSideFile = activeFileStatus === 'added' || activeFileStatus === 'removed';
+
   const handleLoadFullFile = useCallback(async () => {
-    if (!activePr || !activeFile) return '';
-    if (activePr.isDemo) {
-      const key = `${prBaseKey(activePr.owner, activePr.repo, activePr.number)}:${activeFile.filename}`;
-      return DEMO_FULL_FILES[key] ?? '';
+    if (!activePrOwner || !activePrRepo || activePrNumber === null || !activePrHeadSha || !activePrBaseSha || !activeFileName) {
+      return '';
     }
-    if (!session?.token) return '';
-    return getFileContentAtRef(
-      session.token,
-      activePr.owner,
-      activePr.repo,
-      activeFile.filename,
-      activePr.headSha,
+    const refSha = activeFileStatus === 'removed' ? activePrBaseSha : activePrHeadSha;
+    const cacheKey = `${activePrOwner}/${activePrRepo}@${refSha}:${activeFileName}`;
+    const cached = fullFileCacheRef.current.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    if (activePrIsDemo) {
+      const demoKey = `${prBaseKey(activePrOwner, activePrRepo, activePrNumber)}:${activeFileName}`;
+      const content = DEMO_FULL_FILES[demoKey] ?? '';
+      if (content) fullFileCacheRef.current.set(cacheKey, content);
+      return content;
+    }
+    if (!sessionToken) return '';
+    const content = await getFileContentAtRef(
+      sessionToken,
+      activePrOwner,
+      activePrRepo,
+      activeFileName,
+      refSha,
     );
-  }, [activeFile, activePr, session]);
+    fullFileCacheRef.current.set(cacheKey, content);
+    return content;
+  }, [
+    activeFileName,
+    activeFileStatus,
+    activePrBaseSha,
+    activePrHeadSha,
+    activePrIsDemo,
+    activePrNumber,
+    activePrOwner,
+    activePrRepo,
+    sessionToken,
+  ]);
 
   const handleJumpToCommentLocation = useCallback(
     (path: string, line: number, side: 'LEFT' | 'RIGHT') => {
@@ -896,6 +953,7 @@ export function App() {
         isSignedIn={Boolean(session)}
         activePr={activePr}
         isViewingDiff={isViewingDiff}
+        isSingleSideFile={isSingleSideFile}
         diffMode={diffMode}
         activeThemeName={activeTheme.name}
         draftCount={drafts.length}
@@ -987,6 +1045,7 @@ export function App() {
                 viewedSet={viewedSet}
                 viewMode={preferences.fileTreeView}
                 hideGenerated={preferences.hideGenerated}
+                excludedExtensions={preferences.excludedExtensions ?? []}
                 isDrawer={isDrawer}
                 onToggleViewMode={() =>
                   updatePreferences({
@@ -997,8 +1056,12 @@ export function App() {
                 onToggleHideGenerated={() =>
                   updatePreferences({ ...preferences, hideGenerated: !preferences.hideGenerated })
                 }
+                onChangeExcludedExtensions={(next) =>
+                  updatePreferences({ ...preferences, excludedExtensions: next })
+                }
                 onSelectFile={handleSelectFile}
                 onToggleViewed={handleToggleViewed}
+                onSetFilesViewed={handleSetFilesViewed}
                 onOpenPrList={() => setSidebarTab('prs')}
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
@@ -1121,6 +1184,7 @@ export function App() {
                     analysis={analyses.get(activeFile.filename)}
                     theme={activeTheme}
                     diffMode={diffMode}
+                    fullFileDiff={preferences.fullFileDiff ?? true}
                     wordWrap={effectiveWordWrap}
                     ignoreWhitespace={preferences.ignoreWhitespace}
                     viewed={viewedSet.has(activeFile.filename)}
@@ -1134,6 +1198,12 @@ export function App() {
                     canExpandContext={canExpandCurrentFile}
                     onLoadFullFile={handleLoadFullFile}
                     onToggleViewed={() => handleToggleViewed(activeFile.filename)}
+                    onToggleFullFileDiff={() =>
+                      updatePreferences({
+                        ...preferences,
+                        fullFileDiff: !(preferences.fullFileDiff ?? true),
+                      })
+                    }
                     onToggleWordWrap={() =>
                       updatePreferences({
                         ...preferences,
@@ -1202,6 +1272,7 @@ export function App() {
           session={session}
           activePr={activePr}
           isViewingDiff={isViewingDiff}
+          isSingleSideFile={isSingleSideFile}
           activeLang={activeLang}
           diffMode={diffMode}
           viewedCount={viewedCount}

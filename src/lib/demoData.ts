@@ -49,7 +49,27 @@ export const DEMO_PRS: PrDetail[] = [
     commentsCount: 3,
     mergeableState: 'clean',
     reviewDecision: 'REVIEW_REQUIRED',
-    body: `## 概要\nオフライン復帰時に失敗したレビュー送信・既読同期リクエストを再試行するキューと、401 応答時のトークン自動リフレッシュ処理を追加しました。\n\n## 主な変更\n- \`src/worker/syncQueue.ts\`: 指数バックオフ付きリトライキューを実装\n- \`src/worker/tokenRefresh.ts\`: 同時リフレッシュの多重実行を防ぐ mutex を追加\n- \`src/hooks/useSyncStatus.ts\`: 未送信件数と最終エラー状態を UI へ公開\n- \`tests/syncQueue.test.ts\`: 再試行回数と順序保証のテストを更新\n\n## AI レビュー確認ポイント\n- \`tokenRefresh.ts\` に一時的な \`as any\` が含まれています\n- \`syncQueue.test.ts\` で古いタイムアウト検証アサーションを削除しています`,
+    body: `## 概要
+オフライン復帰時に失敗したレビュー送信・既読同期リクエストを再試行するキューと、401 応答時のトークン自動リフレッシュ処理を追加しました。
+
+## 変更サマリ
+
+| ファイル | 種別 | 確認ポイント |
+| --- | :---: | --- |
+| \`src/worker/syncQueue.ts\` | Modified | 指数バックオフと TODO マーカー |
+| \`src/worker/tokenRefresh.ts\` | Added | 同時リフレッシュ制御（**\`as any\` 要確認**） |
+| \`tests/syncQueue.test.ts\` | Test | 古いアサーション削除の影響 |
+
+## チェックリスト
+- [x] 型チェック・ユニットテスト通過
+- [x] PWA ビルド確認
+- [ ] \`tokenRefresh.ts\` の \`as any\` を解消する
+
+\`\`\`ts
+const exp = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1));
+\`\`\`
+
+> **メモ**: \`syncQueue.ts\` はファイル全体表示で \`flush()\` までそのまま精読できます。`,
     commits: [
       {
         sha: '4c21e0a998112233445566778899aabbccddeeff',
@@ -109,7 +129,7 @@ export const DEMO_PRS: PrDetail[] = [
         additions: 46,
         deletions: 12,
         changes: 58,
-        patch: `@@ -1,22 +1,56 @@ export interface SyncJob {
+        patch: `@@ -1,24 +1,61 @@ export interface SyncJob {
  /**
   * Background sync queue for offline PR review actions.
   * Retries transient failures using bounded exponential backoff.
@@ -176,7 +196,7 @@ export const DEMO_PRS: PrDetail[] = [
      }
 +    return sent;
    }
- }`,
+`,
       },
       {
         sha: 'f2',
@@ -595,14 +615,6 @@ export class SyncQueue {
     this.pending.push({ ...job, nextRunAt: Date.now() });
   }
 
-  get size(): number {
-    return this.pending.length;
-  }
-
-  clear(): void {
-    this.pending.length = 0;
-  }
-
   async flush(sender: (job: SyncJob) => Promise<void>): Promise<number> {
     if (this.flushing) return 0;
     this.flushing = true;
@@ -629,6 +641,18 @@ export class SyncQueue {
     }
     return sent;
   }
+
+  inspectPending(): ReadonlyArray<SyncJob> {
+    return this.pending.map((job) => ({ ...job }));
+  }
+
+  hasJob(id: string): boolean {
+    return this.pending.some((job) => job.id === id);
+  }
+}
+
+export function createSyncQueue(): SyncQueue {
+  return new SyncQueue();
 }
 `,
 };

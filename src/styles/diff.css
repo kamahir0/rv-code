@@ -89,11 +89,76 @@
   gap: 6px;
 }
 
+.dc-diff-body-wrap {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
 .dc-diff-scroll {
+  flex: 1;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: visible;
-  width: 100%;
   container-type: inline-size;
+}
+
+.dc-overview-ruler {
+  position: sticky;
+  top: var(--dc-diff-header-h, 54px);
+  right: 0;
+  align-self: flex-start;
+  width: 14px;
+  min-width: 14px;
+  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-diff-header-h, 54px) - 108px);
+  min-height: 180px;
+  background: color-mix(in srgb, var(--vsc-editor-fg) 4%, var(--vsc-editor-bg));
+  border-left: 1px solid var(--vsc-sidebar-border);
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: none;
+  z-index: 12;
+}
+
+.dc-overview-ruler:focus-visible {
+  outline: 2px solid var(--vsc-focus-border);
+  outline-offset: -2px;
+}
+
+.dc-shell.is-phone .dc-overview-ruler {
+  top: 0;
+  width: 16px;
+  min-width: 16px;
+  height: calc(100dvh - 208px);
+}
+
+.dc-ruler-mark {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.dc-ruler-mark.is-add {
+  background: color-mix(in srgb, var(--vsc-git-added) 82%, transparent);
+}
+
+.dc-ruler-mark.is-del {
+  background: color-mix(in srgb, var(--vsc-git-deleted) 85%, transparent);
+}
+
+.dc-ruler-mark.is-mod {
+  background: color-mix(in srgb, var(--vsc-warning-fg) 82%, transparent);
+}
+
+.dc-ruler-mark.is-comment {
+  left: 0;
+  right: 0;
+  height: 3px !important;
+  background: var(--vsc-info-fg);
 }
 
 .dc-diff-hunk {
@@ -167,6 +232,17 @@
     display: block;
     height: 6px;
   }
+}
+
+.dc-diff-table.is-single-pane {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dc-diff-table.is-single-pane.is-nowrap {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
 }
 
 .dc-diff-table.is-nowrap {

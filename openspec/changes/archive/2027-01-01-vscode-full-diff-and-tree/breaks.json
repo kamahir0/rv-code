@@ -1,0 +1,23 @@
+[
+  {
+    "file": "src/lib/diffParser.ts",
+    "from": "if (headLines.length === 0 || headLines.length > MAX_FULL_FILE_LINES) return null;",
+    "to": "if (headLines.length === 0 || headLines.length > 0) return null;",
+    "test": "reconstructs full file diff preserving patch hunks and line numbers",
+    "confirmed": "57dcd6d2ff41"
+  },
+  {
+    "file": "src/lib/fileTree.ts",
+    "from": "if (normalized.size === 0) return files;",
+    "to": "if (normalized.size >= 0) return files;",
+    "test": "filters files by excluded extensions such as unity meta",
+    "confirmed": "2a7d4daf6ee8"
+  },
+  {
+    "file": "src/components/MarkdownView.tsx",
+    "from": "if (!raw) return null;",
+    "to": "return raw || null;",
+    "test": "renders gfm tables checklists code blocks and sanitizes unsafe links",
+    "confirmed": "b4d1ee80bcdb"
+  }
+]

@@ -6,6 +6,7 @@ interface StatusBarProps {
   session: AuthSession | null;
   activePr: PrDetail | null;
   isViewingDiff: boolean;
+  isSingleSideFile?: boolean;
   activeLang: string | null;
   diffMode: DiffMode;
   viewedCount: number;
@@ -20,6 +21,7 @@ export function StatusBar({
   session,
   activePr,
   isViewingDiff,
+  isSingleSideFile = false,
   activeLang,
   diffMode,
   viewedCount,
@@ -55,7 +57,7 @@ export function StatusBar({
       </div>
 
       <div className="dc-statusbar-right">
-        {activePr && isViewingDiff && (
+        {activePr && isViewingDiff && !isSingleSideFile && (
           <button
             type="button"
             className="dc-status-item"

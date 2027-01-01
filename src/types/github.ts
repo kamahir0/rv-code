@@ -182,6 +182,8 @@ export interface EditorPreferences {
   lineHeight: number;
   wordWrap: boolean;
   wordWrapCustomized?: boolean;
+  fullFileDiff?: boolean;
+  excludedExtensions?: string[];
   ignoreWhitespace: boolean;
   tabSize: number;
   diffModeOverride: DiffMode | null;
@@ -204,6 +206,7 @@ export interface DiffLine {
   noNewline?: boolean;
   oldIndex?: number;
   newIndex?: number;
+  hunkAnchorIndex?: number;
 }
 
 export interface DiffHunk {
@@ -230,6 +233,7 @@ export interface SplitDiffRow {
   left: SplitDiffCell;
   right: SplitDiffCell;
   isModifiedPair: boolean;
+  hunkAnchorIndex?: number;
 }
 
 export interface UnifiedDiffRow {
@@ -241,4 +245,11 @@ export interface UnifiedDiffRow {
   sourceIndex: number | null;
   segments?: InlineWordSegment[];
   noNewline?: boolean;
+  hunkAnchorIndex?: number;
+}
+
+export interface OverviewMarker {
+  topPct: number;
+  heightPct: number;
+  kind: 'add' | 'del' | 'mod' | 'comment';
 }

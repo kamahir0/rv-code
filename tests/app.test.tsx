@@ -468,4 +468,45 @@ describe('DiffCode app', () => {
     fireEvent.click(screen.getByRole('button', { name: '設定とアカウント' }));
     expect(screen.queryByRole('link', { name: 'Organization アクセスを管理' })).not.toBeInTheDocument();
   });
+
+  test('renders added file in full width single pane even in split mode', async () => {
+    await enterDemo();
+    const sidebar = screen.getByLabelText('サイドバー');
+    fireEvent.click(await within(sidebar).findByText('tokenRefresh.ts'));
+
+    expect(await screen.findByText('新規・全幅')).toBeInTheDocument();
+    expect(document.querySelector('.dc-diff-table.is-single-pane')).not.toBeNull();
+    expect(document.querySelector('.dc-diff-table.is-split')).toBeNull();
+  });
+
+  test('toggles folder bulk viewed state and excludes files by extension', async () => {
+    await enterDemo();
+    const sidebar = screen.getByLabelText('サイドバー');
+
+    const bulkBtn = await within(sidebar).findByRole('button', {
+      name: 'src/worker フォルダを一括で確認済みにする',
+    });
+    fireEvent.click(bulkBtn);
+    expect(await within(sidebar).findByText('2/6 (33%)')).toBeInTheDocument();
+
+    fireEvent.click(within(sidebar).getByRole('button', { name: '拡張子除外' }));
+    const extChip = await within(sidebar).findByRole('button', { name: /^\.json \(/ });
+    fireEvent.click(extChip);
+    expect(within(sidebar).queryByText('package.json')).not.toBeInTheDocument();
+    expect(within(sidebar).getByText('syncQueue.ts')).toBeInTheDocument();
+  });
+
+  test('renders full file context by default and toggles diff only mode', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+
+    // Full file demo source includes trailing createSyncQueue() helper outside the original patch hunk
+    expect((await screen.findAllByText(/createSyncQueue/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('slider', { name: /差分マップ/ })).toBeInTheDocument();
+
+    const toggleBtn = screen.getByRole('button', { name: '全体表示' });
+    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('button', { name: '差分のみ' })).toBeInTheDocument();
+    expect(screen.queryAllByText(/createSyncQueue/)).toHaveLength(0);
+  });
 });

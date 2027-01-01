@@ -1,5 +1,6 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import type { AiDiffDigest, PrDetail } from '../types/github';
+import { MarkdownView } from './MarkdownView';
 import { IconArrowRight, IconBranch, IconCheck, IconExternal, IconWarning } from './Icons';
 
 interface PrOverviewProps {
@@ -7,64 +8,6 @@ interface PrOverviewProps {
   digest: AiDiffDigest;
   onOpenFile: (filename: string) => void;
   onAddIssueComment: (body: string) => Promise<void>;
-}
-
-function renderInlineMarkdown(text: string) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-      return (
-        <code key={i} className="dc-inline-code">
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <Fragment key={i}>{part}</Fragment>;
-  });
-}
-
-function renderSafeMarkdown(markdown: string) {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const nodes: React.ReactNode[] = [];
-  let bullets: string[] = [];
-
-  const flushBullets = (key: string) => {
-    if (bullets.length === 0) return;
-    nodes.push(
-      <ul key={key} className="dc-md-list">
-        {bullets.map((item, idx) => (
-          <li key={idx}>{renderInlineMarkdown(item)}</li>
-        ))}
-      </ul>,
-    );
-    bullets = [];
-  };
-
-  lines.forEach((line, idx) => {
-    const trimmed = line.trim();
-    if (/^[-*]\s+/.test(trimmed)) {
-      bullets.push(trimmed.replace(/^[-*]\s+/, ''));
-      return;
-    }
-    flushBullets(`ul-${idx}`);
-    if (!trimmed) return;
-    const hMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
-    if (hMatch) {
-      nodes.push(
-        <h4 key={`h-${idx}`} className="dc-md-heading">
-          {renderInlineMarkdown(hMatch[2])}
-        </h4>,
-      );
-      return;
-    }
-    nodes.push(
-      <p key={`p-${idx}`} className="dc-md-p">
-        {renderInlineMarkdown(trimmed)}
-      </p>,
-    );
-  });
-  flushBullets('ul-end');
-  return nodes;
 }
 
 export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOverviewProps) {
@@ -202,7 +145,7 @@ export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOver
       <section className="dc-overview-section">
         <h3>説明</h3>
         <div className="dc-body-text">
-          {pr.body ? renderSafeMarkdown(pr.body) : '説明はありません。'}
+          {pr.body ? <MarkdownView content={pr.body} /> : '説明はありません。'}
         </div>
       </section>
 
@@ -271,7 +214,9 @@ export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOver
                   <strong>{c.user.login}</strong>
                   <span>{new Date(c.createdAt).toLocaleString('ja-JP')}</span>
                 </div>
-                <div className="dc-comment-body">{c.body}</div>
+                <div className="dc-comment-body">
+                  <MarkdownView content={c.body} compact />
+                </div>
               </div>
             ))}
           </div>
