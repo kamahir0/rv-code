@@ -1,0 +1,23 @@
+[
+  {
+    "file": "src/App.tsx",
+    "from": "      // 経緯: seti-icons-clean-tabs / テスト: does not pre-open a file tab when opening a pull request\n      setOpenTabs([]);",
+    "to": "      // 経緯: seti-icons-clean-tabs / テスト: does not pre-open a file tab when opening a pull request\n      setOpenTabs(pr.files[0] ? [pr.files[0].filename] : []);",
+    "test": "does not pre-open a file tab when opening a pull request",
+    "confirmed": "b3154b3eea01"
+  },
+  {
+    "file": "src/components/FileIcon.tsx",
+    "from": "if (hasKey(UNITY_EXT_MAP, ext)) {",
+    "to": "if (false) {",
+    "test": "maps unity common and fallback file icons",
+    "confirmed": "c85d45967a6a"
+  },
+  {
+    "file": "src/App.tsx",
+    "from": "{!overviewOpen && openTabs.length === 0 ? (",
+    "to": "{false ? (",
+    "test": "shows watermark and shortcuts when all tabs are closed",
+    "confirmed": "11bae27b6ea7"
+  }
+]

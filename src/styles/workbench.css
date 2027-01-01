@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Seti';
+  src: url('../assets/fonts/seti.woff') format('woff');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 .dc-shell {
   display: flex;
   flex-direction: column;
@@ -958,7 +966,7 @@ body.dc-is-resizing * {
   min-height: 28px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   text-align: left;
   padding: 0;
 }
@@ -1000,7 +1008,6 @@ body.dc-is-resizing * {
 }
 
 .dc-file-row.is-active .dc-file-dir,
-.dc-file-row.is-active .dc-status-letter,
 .dc-file-row.is-active .dc-stat-add,
 .dc-file-row.is-active .dc-stat-del,
 .dc-file-row.is-active .dc-viewed-btn {
@@ -1010,20 +1017,6 @@ body.dc-is-resizing * {
 .dc-file-row.is-active .dc-risk-dot {
   outline: 1.5px solid var(--vsc-list-active-fg);
 }
-
-.dc-status-letter {
-  font-family: var(--dc-font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  width: 14px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.dc-status-added { color: var(--vsc-git-added); }
-.dc-status-modified { color: var(--vsc-git-modified); }
-.dc-status-removed { color: var(--vsc-git-deleted); }
-.dc-status-renamed { color: var(--vsc-git-renamed); }
 
 .dc-viewed-btn {
   width: 32px;
@@ -1140,7 +1133,7 @@ body.dc-is-resizing * {
 .dc-tab-select-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   height: 100%;
   max-width: 180px;
   min-width: 0;
@@ -2446,11 +2439,32 @@ body.dc-is-resizing * {
   white-space: nowrap;
 }
 
-/* File icon */
+/* File icon (VS Code Seti font + Unity SVG fallback) */
 .dc-file-icon {
   flex-shrink: 0;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   vertical-align: middle;
+}
+
+.dc-seti-icon {
+  font-family: 'Seti';
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--dc-seti-dark);
+}
+
+:root[data-color-scheme='light'] .dc-seti-icon {
+  color: var(--dc-seti-light);
+}
+
+.dc-file-row.is-active .dc-seti-icon,
+.dc-quickopen-item.is-active .dc-seti-icon {
+  color: var(--vsc-list-active-fg);
 }
 
 /* Empty editor watermark */
@@ -2587,7 +2601,7 @@ body.dc-is-resizing * {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 32px;
   padding: 4px 10px;
   border-radius: 4px;
@@ -2602,7 +2616,6 @@ body.dc-is-resizing * {
 }
 
 .dc-quickopen-item.is-active .dc-quickopen-dir,
-.dc-quickopen-item.is-active .dc-status-letter,
 .dc-quickopen-item.is-active .dc-quickopen-viewed {
   color: var(--vsc-list-active-fg);
 }

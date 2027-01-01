@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { DiffMode, PrFile } from '../types/github';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { DiffMode } from '../types/github';
 import { FileIcon } from './FileIcon';
 import {
   IconCheck,
@@ -16,7 +16,6 @@ interface EditorTabBarProps {
   overviewOpen: boolean;
   openTabs: string[];
   activeTab: string;
-  files: PrFile[];
   viewedSet: Set<string>;
   isPhone: boolean;
   isViewingDiff: boolean;
@@ -40,24 +39,10 @@ function fileBasename(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-function statusLetter(status: PrFile['status']): { letter: string; cls: string } {
-  switch (status) {
-    case 'added':
-      return { letter: 'A', cls: 'dc-status-added' };
-    case 'removed':
-      return { letter: 'D', cls: 'dc-status-removed' };
-    case 'renamed':
-      return { letter: 'R', cls: 'dc-status-renamed' };
-    default:
-      return { letter: 'M', cls: 'dc-status-modified' };
-  }
-}
-
 export function EditorTabBar({
   overviewOpen,
   openTabs,
   activeTab,
-  files,
   viewedSet,
   isPhone,
   isViewingDiff,
@@ -75,7 +60,6 @@ export function EditorTabBar({
   onToggleWordWrap,
   onToggleIgnoreWhitespace,
 }: EditorTabBarProps) {
-  const fileMap = useMemo(() => new Map(files.map((f) => [f.filename, f])), [files]);
   const popoverId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 78, right: 8 });
@@ -157,10 +141,8 @@ export function EditorTabBar({
         )}
 
         {openTabs.map((filename) => {
-          const file = fileMap.get(filename);
           const active = activeTab === filename;
           const viewed = viewedSet.has(filename);
-          const badge = file ? statusLetter(file.status) : null;
           return (
             <div key={filename} className={`dc-tab ${active ? 'is-active' : ''}`} title={filename}>
               <button
@@ -170,8 +152,7 @@ export function EditorTabBar({
                 className="dc-tab-select-btn"
                 onClick={() => onSelectTab(filename)}
               >
-                <FileIcon filename={filename} size={13} />
-                {badge && <span className={`dc-status-letter ${badge.cls}`}>{badge.letter}</span>}
+                <FileIcon filename={filename} size={14} />
                 <span className="dc-tab-name">{fileBasename(filename)}</span>
                 {viewed && (
                   <span style={{ color: 'var(--vsc-git-added)', display: 'inline-flex' }} aria-label="確認済み">

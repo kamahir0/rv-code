@@ -1,190 +1,236 @@
-export type FileIconKind =
-  | 'csharp'
+import type { CSSProperties } from 'react';
+import setiThemeRaw from '../themes/vs-seti-icon-theme.json';
+import { detectLanguage } from '../lib/langMap';
+
+interface SetiIconDef {
+  fontCharacter?: string;
+  fontColor?: string;
+}
+
+interface SetiThemeData {
+  file?: string;
+  iconDefinitions: Record<string, SetiIconDef>;
+  fileExtensions: Record<string, string>;
+  fileNames: Record<string, string>;
+  languageIds: Record<string, string>;
+  light?: {
+    file?: string;
+    fileExtensions?: Record<string, string>;
+    fileNames?: Record<string, string>;
+    languageIds?: Record<string, string>;
+  };
+}
+
+const SETI = setiThemeRaw as SetiThemeData;
+
+export type UnitySvgKind =
   | 'unity-scene'
   | 'unity-prefab'
   | 'unity-material'
-  | 'shader'
   | 'unity-meta'
   | 'unity-asset'
-  | 'typescript'
-  | 'react'
-  | 'javascript'
-  | 'json'
-  | 'markdown'
-  | 'style'
-  | 'html'
-  | 'xml'
-  | 'python'
-  | 'rust'
-  | 'go'
-  | 'java'
-  | 'kotlin'
-  | 'swift'
-  | 'cpp'
-  | 'ruby'
-  | 'php'
-  | 'sql'
-  | 'shell'
-  | 'yaml'
-  | 'toml'
-  | 'env'
-  | 'image'
-  | 'lock'
-  | 'git'
-  | 'docker'
-  | 'generic';
+  | 'shader';
 
-interface IconSpec {
-  color: string;
-  label?: string;
-  shape: 'badge' | 'unity' | 'meta' | 'doc' | 'image' | 'lock' | 'gear';
-}
-
-const ICON_SPECS: Record<FileIconKind, IconSpec> = {
-  csharp: { color: '#68b684', label: 'C#', shape: 'badge' },
-  'unity-scene': { color: '#4f8fe6', shape: 'unity' },
-  'unity-prefab': { color: '#2b82e6', shape: 'unity' },
-  'unity-material': { color: '#e5734d', shape: 'unity' },
-  shader: { color: '#b56dc0', label: 'S', shape: 'badge' },
-  'unity-meta': { color: '#7d8792', shape: 'meta' },
-  'unity-asset': { color: '#7ca362', label: 'A', shape: 'badge' },
-  typescript: { color: '#3178c6', label: 'TS', shape: 'badge' },
-  react: { color: '#22a6d6', label: 'R', shape: 'badge' },
-  javascript: { color: '#c49d10', label: 'JS', shape: 'badge' },
-  json: { color: '#e2c08d', label: '{}', shape: 'badge' },
-  markdown: { color: '#569cd6', label: 'M', shape: 'badge' },
-  style: { color: '#42a5f5', label: '#', shape: 'badge' },
-  html: { color: '#e44d26', label: '<>', shape: 'badge' },
-  xml: { color: '#e08e5a', label: 'X', shape: 'badge' },
-  python: { color: '#4b8bbe', label: 'PY', shape: 'badge' },
-  rust: { color: '#dea584', label: 'RS', shape: 'badge' },
-  go: { color: '#00add8', label: 'GO', shape: 'badge' },
-  java: { color: '#f89820', label: 'J', shape: 'badge' },
-  kotlin: { color: '#a97bff', label: 'KT', shape: 'badge' },
-  swift: { color: '#f05138', label: 'SW', shape: 'badge' },
-  cpp: { color: '#659ad2', label: 'C+', shape: 'badge' },
-  ruby: { color: '#cc342d', label: 'RB', shape: 'badge' },
-  php: { color: '#8892be', label: 'PH', shape: 'badge' },
-  sql: { color: '#e38c00', label: 'DB', shape: 'badge' },
-  shell: { color: '#89e051', label: 'SH', shape: 'badge' },
-  yaml: { color: '#cb6b73', label: 'Y', shape: 'badge' },
-  toml: { color: '#9c9ea1', shape: 'gear' },
-  env: { color: '#ecc846', shape: 'gear' },
-  image: { color: '#a074c4', shape: 'image' },
-  lock: { color: '#9da5b4', shape: 'lock' },
-  git: { color: '#f14e32', label: 'G', shape: 'badge' },
-  docker: { color: '#2496ed', label: 'D', shape: 'badge' },
-  generic: { color: '#8c959f', shape: 'doc' },
-};
-
-const BASENAME_MAP: Record<string, FileIconKind> = {
-  dockerfile: 'docker',
-  'docker-compose.yml': 'docker',
-  'docker-compose.yaml': 'docker',
-  '.gitignore': 'git',
-  '.gitattributes': 'git',
-  '.gitmodules': 'git',
-  '.env': 'env',
-  'package-lock.json': 'lock',
-  'yarn.lock': 'lock',
-  'pnpm-lock.yaml': 'lock',
-  'bun.lock': 'lock',
-  'bun.lockb': 'lock',
-  'cargo.lock': 'lock',
-  'poetry.lock': 'lock',
-  'uv.lock': 'lock',
-  'gemfile.lock': 'lock',
-  'composer.lock': 'lock',
-  'go.sum': 'lock',
-};
-
-const EXT_MAP: Record<string, FileIconKind> = {
-  cs: 'csharp',
+const UNITY_EXT_MAP: Record<string, UnitySvgKind> = {
   unity: 'unity-scene',
   prefab: 'unity-prefab',
   mat: 'unity-material',
-  shader: 'shader',
-  hlsl: 'shader',
-  cginc: 'shader',
-  compute: 'shader',
   meta: 'unity-meta',
   asset: 'unity-asset',
   controller: 'unity-asset',
   anim: 'unity-asset',
-  asmdef: 'json',
-  asmref: 'json',
-  ts: 'typescript',
-  mts: 'typescript',
-  cts: 'typescript',
-  tsx: 'react',
-  jsx: 'react',
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  json: 'json',
-  jsonc: 'json',
-  md: 'markdown',
-  mdx: 'markdown',
-  css: 'style',
-  scss: 'style',
-  sass: 'style',
-  less: 'style',
-  html: 'html',
-  htm: 'html',
-  xml: 'xml',
-  csproj: 'xml',
-  sln: 'xml',
-  uxml: 'xml',
-  uss: 'style',
-  py: 'python',
-  rs: 'rust',
-  go: 'go',
-  java: 'java',
-  kt: 'kotlin',
-  kts: 'kotlin',
-  swift: 'swift',
-  c: 'cpp',
-  cpp: 'cpp',
-  cc: 'cpp',
-  cxx: 'cpp',
-  h: 'cpp',
-  hpp: 'cpp',
-  rb: 'ruby',
-  php: 'php',
-  sql: 'sql',
-  sh: 'shell',
-  bash: 'shell',
-  zsh: 'shell',
-  ps1: 'shell',
-  yml: 'yaml',
-  yaml: 'yaml',
-  toml: 'toml',
-  ini: 'toml',
-  env: 'env',
-  svg: 'image',
-  png: 'image',
-  jpg: 'image',
-  jpeg: 'image',
-  webp: 'image',
-  gif: 'image',
-  ico: 'image',
-  lock: 'lock',
+  shader: 'shader',
+  hlsl: 'shader',
+  cginc: 'shader',
+  compute: 'shader',
 };
 
-export function resolveFileIconKind(filename: string): FileIconKind {
+const UNITY_SVG_SPECS: Record<UnitySvgKind, { color: string; label?: string; shape: 'unity' | 'meta' | 'badge' }> = {
+  'unity-scene': { color: '#4f8fe6', shape: 'unity' },
+  'unity-prefab': { color: '#2b82e6', shape: 'unity' },
+  'unity-material': { color: '#e5734d', shape: 'unity' },
+  'unity-meta': { color: '#7d8792', shape: 'meta' },
+  'unity-asset': { color: '#7ca362', label: 'A', shape: 'badge' },
+  shader: { color: '#b56dc0', label: 'S', shape: 'badge' },
+};
+
+// VS Code's Seti JSON leaves well-known filenames/extensions to built-in language IDs or special overrides.
+const LANG_TO_SETI_ID: Record<string, string> = {
+  tsx: 'typescriptreact',
+  jsx: 'javascriptreact',
+  bash: 'shellscript',
+  sh: 'shellscript',
+  zsh: 'shellscript',
+  yml: 'yaml',
+  ini: 'properties',
+};
+
+const EXTRA_BASENAME_DEFS: Record<string, string> = {
+  'package.json': '_npm',
+  'package-lock.json': '_npm',
+  'pnpm-lock.yaml': '_lock',
+  'bun.lock': '_lock',
+  'bun.lockb': '_lock',
+  'cargo.lock': '_lock',
+  'poetry.lock': '_lock',
+  'uv.lock': '_lock',
+  'gemfile.lock': '_lock',
+  'composer.lock': '_lock',
+  'go.sum': '_lock',
+  '.gitignore': '_git',
+  '.gitattributes': '_git',
+  '.gitmodules': '_git',
+  '.editorconfig': '_config',
+  '.env': '_config',
+  dockerfile: '_docker',
+};
+
+const EXTRA_EXT_DEFS: Record<string, string> = {
+  lock: '_lock',
+  csproj: '_xml',
+  sln: '_xml',
+  uxml: '_xml',
+  uss: '_css',
+  asmdef: '_json',
+  asmref: '_json',
+  mdx: '_markdown',
+  mts: '_typescript',
+  cts: '_typescript',
+  mjs: '_javascript',
+  cjs: '_javascript',
+};
+
+function decodeFontChar(raw?: string): string {
+  if (!raw) return '';
+  const m = /^\\([0-9a-fA-F]+)$/.exec(raw);
+  if (!m) return raw;
+  return String.fromCodePoint(parseInt(m[1], 16));
+}
+
+const DARK_COLOR_OVERRIDES: Record<string, string> = {
+  _npm: '#7b939f',
+  _git: '#f14e32',
+};
+
+const LIGHT_COLOR_OVERRIDES: Record<string, string> = {
+  _default_light: '#6e7781',
+  _json_light: '#8a6f00',
+  _javascript_light: '#8a6f00',
+  _lock_light: '#4f7a24',
+};
+
+function hasKey<T extends object>(obj: T | undefined, key: string): boolean {
+  return Boolean(obj && Object.hasOwn(obj, key));
+}
+
+function resolveDefId(filename: string): { darkDefId: string; lightDefId: string } {
   const slashIdx = filename.lastIndexOf('/');
   const base = (slashIdx >= 0 ? filename.slice(slashIdx + 1) : filename).toLowerCase();
-  if (base in BASENAME_MAP) return BASENAME_MAP[base];
-  if (base.startsWith('.env.')) return 'env';
-  if (base.startsWith('dockerfile.')) return 'docker';
+
+  // 1. Exact filename match (Seti fileNames -> extra overrides)
+  if (hasKey(SETI.fileNames, base)) {
+    const darkDefId = SETI.fileNames[base];
+    const lightDefId =
+      hasKey(SETI.light?.fileNames, base)
+        ? SETI.light!.fileNames![base]
+        : hasKey(SETI.iconDefinitions, `${darkDefId}_light`)
+          ? `${darkDefId}_light`
+          : darkDefId;
+    return { darkDefId, lightDefId };
+  }
+  if (hasKey(EXTRA_BASENAME_DEFS, base)) {
+    const darkDefId = EXTRA_BASENAME_DEFS[base];
+    const lightDefId = hasKey(SETI.iconDefinitions, `${darkDefId}_light`) ? `${darkDefId}_light` : darkDefId;
+    return { darkDefId, lightDefId };
+  }
+  if (base.startsWith('.env.')) {
+    return { darkDefId: '_config', lightDefId: '_config_light' };
+  }
+  if (base.startsWith('dockerfile.')) {
+    return { darkDefId: '_docker', lightDefId: '_docker_light' };
+  }
+
+  // 2. Longest extension match (Seti fileExtensions -> extra overrides)
+  const parts = base.split('.');
+  if (parts.length > 1) {
+    for (let i = 1; i < parts.length; i++) {
+      const ext = parts.slice(i).join('.');
+      if (hasKey(SETI.fileExtensions, ext)) {
+        const darkDefId = SETI.fileExtensions[ext];
+        const lightDefId =
+          hasKey(SETI.light?.fileExtensions, ext)
+            ? SETI.light!.fileExtensions![ext]
+            : hasKey(SETI.iconDefinitions, `${darkDefId}_light`)
+              ? `${darkDefId}_light`
+              : darkDefId;
+        return { darkDefId, lightDefId };
+      }
+      if (hasKey(EXTRA_EXT_DEFS, ext)) {
+        const darkDefId = EXTRA_EXT_DEFS[ext];
+        const lightDefId = hasKey(SETI.iconDefinitions, `${darkDefId}_light`) ? `${darkDefId}_light` : darkDefId;
+        return { darkDefId, lightDefId };
+      }
+    }
+  }
+
+  // 3. Language ID lookup (matches VS Code Seti theme resolution)
+  const rawLang = detectLanguage(base);
+  const langId = hasKey(LANG_TO_SETI_ID, rawLang) ? LANG_TO_SETI_ID[rawLang] : rawLang;
+  if (langId && langId !== 'text' && hasKey(SETI.languageIds, langId)) {
+    const darkDefId = SETI.languageIds[langId];
+    const lightDefId =
+      hasKey(SETI.light?.languageIds, langId)
+        ? SETI.light!.languageIds![langId]
+        : hasKey(SETI.iconDefinitions, `${darkDefId}_light`)
+          ? `${darkDefId}_light`
+          : darkDefId;
+    return { darkDefId, lightDefId };
+  }
+
+  // 4. Default Seti file icon
+  const darkDefId = SETI.file ?? '_default';
+  const lightDefId = SETI.light?.file ?? `${darkDefId}_light`;
+  return { darkDefId, lightDefId };
+}
+
+export interface ResolvedFileIcon {
+  source: 'unity-svg' | 'seti';
+  kind: string;
+  glyph?: string;
+  darkColor?: string;
+  lightColor?: string;
+}
+
+export function resolveFileIcon(filename: string): ResolvedFileIcon {
+  const slashIdx = filename.lastIndexOf('/');
+  const base = (slashIdx >= 0 ? filename.slice(slashIdx + 1) : filename).toLowerCase();
   const dotIdx = base.lastIndexOf('.');
   if (dotIdx > 0) {
     const ext = base.slice(dotIdx + 1);
-// Unity や主要言語の拡張子を軽量 SVG で識別し、未知の拡張子は generic に倒す。
-// 経緯: polish-vscode-workbench-ux / テスト: maps unity common and fallback file icons
-    if (ext in EXT_MAP) return EXT_MAP[ext];
+    if (hasKey(UNITY_EXT_MAP, ext)) {
+      return { source: 'unity-svg', kind: UNITY_EXT_MAP[ext] };
+    }
   }
-  return 'generic';
+
+  // Seti 本家の定義（fileNames → fileExtensions → languageIds → _default）で解決し、
+  // Unity 固有の非 Seti 拡張子のみ軽量 SVG で補完する。
+  // 経緯: seti-icons-clean-tabs / テスト: maps unity common and fallback file icons
+  const { darkDefId, lightDefId } = resolveDefId(filename);
+  const darkDef = SETI.iconDefinitions[darkDefId] ?? SETI.iconDefinitions._default;
+  const lightDef = SETI.iconDefinitions[lightDefId] ?? darkDef;
+  const kind = darkDefId === '_default' ? 'generic' : darkDefId.replace(/^_+/, '');
+
+  return {
+    source: 'seti',
+    kind,
+    glyph: decodeFontChar(darkDef?.fontCharacter),
+    darkColor: DARK_COLOR_OVERRIDES[darkDefId] ?? darkDef?.fontColor ?? '#d4d7d6',
+    lightColor: LIGHT_COLOR_OVERRIDES[lightDefId] ?? lightDef?.fontColor ?? darkDef?.fontColor ?? '#4d5760',
+  };
+}
+
+export function resolveFileIconKind(filename: string): string {
+  return resolveFileIcon(filename).kind;
 }
 
 interface FileIconProps {
@@ -194,8 +240,32 @@ interface FileIconProps {
 }
 
 export function FileIcon({ filename, size = 14, className }: FileIconProps) {
-  const kind = resolveFileIconKind(filename);
-  const spec = ICON_SPECS[kind];
+  const resolved = resolveFileIcon(filename);
+
+  if (resolved.source === 'seti') {
+    const style = {
+      width: size,
+      height: size,
+      fontSize: Math.round(size * 1.45),
+      '--dc-seti-dark': resolved.darkColor,
+      '--dc-seti-light': resolved.lightColor,
+    } as CSSProperties;
+
+    return (
+      <span
+        className={className ? `dc-file-icon dc-seti-icon ${className}` : 'dc-file-icon dc-seti-icon'}
+        style={style}
+        data-icon-kind={resolved.kind}
+        data-icon-source="seti"
+        aria-hidden="true"
+      >
+        {resolved.glyph}
+      </span>
+    );
+  }
+
+  const kind = resolved.kind as UnitySvgKind;
+  const spec = UNITY_SVG_SPECS[kind];
 
   return (
     <svg
@@ -205,6 +275,7 @@ export function FileIcon({ filename, size = 14, className }: FileIconProps) {
       fill="none"
       className={className ? `dc-file-icon ${className}` : 'dc-file-icon'}
       data-icon-kind={kind}
+      data-icon-source="unity-svg"
       aria-hidden="true"
     >
       {spec.shape === 'unity' && (
@@ -225,31 +296,6 @@ export function FileIcon({ filename, size = 14, className }: FileIconProps) {
           <path d="M9.5 2.5v3h3" stroke={spec.color} strokeWidth="1.1" />
         </>
       )}
-      {spec.shape === 'doc' && (
-        <>
-          <path d="M3.5 2.2h6l3 3v8.6h-9z" stroke={spec.color} strokeWidth="1.2" />
-          <path d="M9.5 2.2v3h3M5.5 8.2h5M5.5 10.7h3.6" stroke={spec.color} strokeWidth="1.1" strokeLinecap="round" />
-        </>
-      )}
-      {spec.shape === 'image' && (
-        <>
-          <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.4" stroke={spec.color} strokeWidth="1.2" />
-          <circle cx="5.7" cy="6.1" r="1.2" fill={spec.color} />
-          <path d="M3.2 11.4 6.6 8l2.2 2.2 1.8-1.8 2.2 3" stroke={spec.color} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {spec.shape === 'lock' && (
-        <>
-          <rect x="3.5" y="7.2" width="9" height="6.3" rx="1.2" stroke={spec.color} strokeWidth="1.2" fill={spec.color} fillOpacity="0.16" />
-          <path d="M5.4 7.2V5.3a2.6 2.6 0 0 1 5.2 0v1.9" stroke={spec.color} strokeWidth="1.2" />
-        </>
-      )}
-      {spec.shape === 'gear' && (
-        <>
-          <circle cx="8" cy="8" r="2.2" stroke={spec.color} strokeWidth="1.2" />
-          <path d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9 11 5M5 11l-1.1 1.1" stroke={spec.color} strokeWidth="1.2" strokeLinecap="round" />
-        </>
-      )}
       {spec.shape === 'badge' && (
         <>
           <rect x="1.5" y="2" width="13" height="12" rx="2" fill={spec.color} fillOpacity="0.16" stroke={spec.color} strokeWidth="1" strokeOpacity="0.55" />
@@ -258,7 +304,7 @@ export function FileIcon({ filename, size = 14, className }: FileIconProps) {
             y="10.7"
             textAnchor="middle"
             fill={spec.color}
-            fontSize={(spec.label?.length ?? 1) > 1 ? '6.6' : '8'}
+            fontSize="8"
             fontWeight="700"
             fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
           >

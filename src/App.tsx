@@ -326,7 +326,9 @@ export function App() {
       setViewedFiles(loadViewedFiles(scope));
       setDrafts(loadDraftComments(prBaseKey(pr.owner, pr.repo, pr.number)));
       setOverviewOpen(true);
-      setOpenTabs(pr.files[0] ? [pr.files[0].filename] : []);
+      // PR を開いた直後に特定 1 ファイルのタブが勝手に開かないよう Overview のみとする。
+      // 経緯: seti-icons-clean-tabs / テスト: does not pre-open a file tab when opening a pull request
+      setOpenTabs([]);
       setActiveEditorTab(OVERVIEW_TAB);
       setSelectedExtensions([]);
       setSidebarTab('files');
@@ -773,7 +775,7 @@ export function App() {
     setActiveCommit(null);
     setSelectedExtensions([]);
     setOverviewOpen(true);
-    setOpenTabs(activePr.files[0] ? [activePr.files[0].filename] : []);
+    setOpenTabs([]);
     setActiveEditorTab(OVERVIEW_TAB);
   }, [activePr]);
 
@@ -1472,7 +1474,6 @@ export function App() {
                 overviewOpen={overviewOpen}
                 openTabs={openTabs}
                 activeTab={activeEditorTab}
-                files={currentFiles}
                 viewedSet={viewedSet}
                 isPhone={isPhone}
                 isViewingDiff={isViewingDiff}

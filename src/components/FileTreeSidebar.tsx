@@ -40,19 +40,6 @@ function splitPath(path: string): { dir: string; name: string } {
   return { dir: path.slice(0, idx), name: path.slice(idx + 1) };
 }
 
-function statusMeta(status: PrFile['status']): { letter: string; cls: string } {
-  switch (status) {
-    case 'added':
-      return { letter: 'A', cls: 'dc-status-added' };
-    case 'removed':
-      return { letter: 'D', cls: 'dc-status-removed' };
-    case 'renamed':
-      return { letter: 'R', cls: 'dc-status-renamed' };
-    default:
-      return { letter: 'M', cls: 'dc-status-modified' };
-  }
-}
-
 export function FileTreeSidebar({
   hasActivePr,
   files,
@@ -212,7 +199,6 @@ export function FileTreeSidebar({
 
   function renderFileRow(file: PrFile, showDir: boolean, depth = 0) {
     const { dir, name } = splitPath(file.filename);
-    const badge = statusMeta(file.status);
     const active = activeFile === file.filename;
     const viewed = viewedSet.has(file.filename);
 
@@ -221,15 +207,14 @@ export function FileTreeSidebar({
         key={file.filename}
         className={`dc-file-row ${showDir ? 'is-flat' : 'is-tree'} ${active ? 'is-active' : ''} ${viewed ? 'is-viewed' : ''}`}
         style={{ paddingLeft: 10 + depth * 12 }}
-        title={file.filename}
+        title={`${file.filename} (${file.status})`}
       >
         <button
           type="button"
           className="dc-file-main-btn"
           onClick={() => onSelectFile(file.filename)}
         >
-          <FileIcon filename={file.filename} size={14} />
-          <span className={`dc-status-letter ${badge.cls}`}>{badge.letter}</span>
+          <FileIcon filename={file.filename} size={15} />
           <span className="dc-file-text">
             <span className="dc-file-name">{name}</span>
             {showDir && dir && <span className="dc-file-dir">{dir}</span>}

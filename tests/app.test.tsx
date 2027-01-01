@@ -38,7 +38,23 @@ describe('DiffCode app', () => {
     await screen.findByRole('heading', {
       name: 'refactor: stream embeddings batching with asyncio semaphore',
     });
-    expect(screen.getByRole('tab', { name: /embedder\.py/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Overview/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /embedder\.py/ })).not.toBeInTheDocument();
+  });
+
+  test('does not pre-open a file tab when opening a pull request', async () => {
+    await enterDemo();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]).toHaveTextContent('Overview');
+  });
+
+  test('hides status letters and shows clean file icons', async () => {
+    await enterDemo();
+    expect(document.querySelectorAll('.dc-status-letter')).toHaveLength(0);
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    expect(sidebar.getByText('package.json')).toBeInTheDocument();
+    expect(document.querySelector('.dc-seti-icon')).not.toBeNull();
   });
 
   test('removes proprietary risk ui while keeping hide generated toggle', async () => {
@@ -56,9 +72,10 @@ describe('DiffCode app', () => {
 
   test('shows watermark and shortcuts when all tabs are closed', async () => {
     await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByText('package.json'));
     fireEvent.click(screen.getByRole('button', { name: /Overview タブを閉じる/ }));
-    const fileClose = screen.getByRole('button', { name: /タブを閉じる/ });
-    fireEvent.click(fileClose);
+    fireEvent.click(screen.getByRole('button', { name: /package\.json タブを閉じる/ }));
     expect(await screen.findByText('開いているタブがありません')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '開いているタブはありません' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Overview を開く' })).toBeInTheDocument();

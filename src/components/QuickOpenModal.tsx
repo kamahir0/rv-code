@@ -18,19 +18,6 @@ function splitPath(path: string): { dir: string; name: string } {
   return { dir: path.slice(0, idx), name: path.slice(idx + 1) };
 }
 
-function statusLetter(status: PrFile['status']): { letter: string; cls: string } {
-  switch (status) {
-    case 'added':
-      return { letter: 'A', cls: 'dc-status-added' };
-    case 'removed':
-      return { letter: 'D', cls: 'dc-status-removed' };
-    case 'renamed':
-      return { letter: 'R', cls: 'dc-status-renamed' };
-    default:
-      return { letter: 'M', cls: 'dc-status-modified' };
-  }
-}
-
 export function QuickOpenModal({
   open,
   files,
@@ -174,7 +161,6 @@ export function QuickOpenModal({
               {filtered.map((file, idx) => {
                 const optionIndex = idx + (showOverviewItem ? 1 : 0);
                 const { dir, name } = splitPath(file.filename);
-                const badge = statusLetter(file.status);
                 const viewed = viewedSet.has(file.filename);
                 const active = optionIndex === activeIndex;
                 return (
@@ -200,7 +186,6 @@ export function QuickOpenModal({
                         <IconCheck size={12} />
                       </span>
                     )}
-                    <span className={`dc-status-letter ${badge.cls}`}>{badge.letter}</span>
                   </button>
                 );
               })}
