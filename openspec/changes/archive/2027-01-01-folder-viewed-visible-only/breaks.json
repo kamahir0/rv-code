@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/components/FileTreeSidebar.tsx",
+    "from": "      const filenames = node.allFilenames;",
+    "to": "      const filenames = files.map((f) => f.filename);",
+    "test": "scopes folder viewed count and bulk toggle to visible filtered files",
+    "confirmed": "259a47e8f239"
+  }
+]

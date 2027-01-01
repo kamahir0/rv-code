@@ -251,7 +251,7 @@ describe('DiffCode app', () => {
     expect(folder).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('uses the full folder for viewed counts even when filters hide files', () => {
+  test('scopes folder viewed count and bulk toggle to visible filtered files', () => {
     const files = [
       { ...DEMO_PRS[0].files[0], filename: 'folder/a.ts' },
       { ...DEMO_PRS[0].files[1], filename: 'folder/b.md' },
@@ -262,7 +262,7 @@ describe('DiffCode app', () => {
       files,
       analyses: new Map(),
       activeFile: null,
-      viewedSet: new Set(['folder/a.ts']),
+      viewedSet: new Set<string>(),
       viewMode: 'tree' as const,
       hideGenerated: false,
       selectedExtensions: ['.ts'],
@@ -277,13 +277,13 @@ describe('DiffCode app', () => {
       onCloseDrawer: vi.fn(),
     };
     const { rerender } = render(<FileTreeSidebar {...props} />);
-    const folder = screen.getByRole('button', { name: /folder.*1\/2/, expanded: true });
+    const folder = screen.getByRole('button', { name: /folder.*0\/1/, expanded: true });
     expect(folder).toBeInTheDocument();
     expect(screen.getByText('a.ts')).toBeInTheDocument();
     expect(screen.queryByText('b.md')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'folder フォルダを一括で確認済みにする' }));
-    expect(onSetFilesViewed).toHaveBeenCalledWith(['folder/a.ts', 'folder/b.md'], true);
-    rerender(<FileTreeSidebar {...props} viewedSet={new Set(['folder/a.ts', 'folder/b.md'])} />);
+    expect(onSetFilesViewed).toHaveBeenCalledWith(['folder/a.ts'], true);
+    rerender(<FileTreeSidebar {...props} viewedSet={new Set(['folder/a.ts'])} />);
     expect(folder).toHaveAttribute('aria-expanded', 'false');
   });
 

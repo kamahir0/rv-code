@@ -86,20 +86,6 @@ export function FileTreeSidebar({
   const extPanelRef = useRef<HTMLDivElement | null>(null);
   const allCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  const filesByDirectory = useMemo(() => {
-    const paths = new Map<string, string[]>();
-    for (const file of files) {
-      let path = splitPath(file.filename).dir;
-      while (path) {
-        const filenames = paths.get(path) ?? [];
-        filenames.push(file.filename);
-        paths.set(path, filenames);
-        path = splitPath(path).dir;
-      }
-    }
-    return paths;
-  }, [files]);
-
   const viewedCount = files.filter((f) => viewedSet.has(f.filename)).length;
   const pct = files.length > 0 ? Math.round((viewedCount / files.length) * 100) : 0;
 
@@ -262,11 +248,13 @@ export function FileTreeSidebar({
         return renderFileRow(node.file, false, depth);
       }
 
-      const filenames = filesByDirectory.get(node.path) ?? node.allFilenames;
+      // 絞り込み適用中は現在表示されているファイルのみをフォルダ進捗・一括 Viewed の対象にする。
+      // 経緯: folder-viewed-visible-only / テスト: scopes folder viewed count and bulk toggle to visible filtered files
+      const filenames = node.allFilenames;
       const total = filenames.length;
       const done = filenames.filter((f) => viewedSet.has(f)).length;
       const allViewed = total > 0 && done === total;
-      // 判定対象は絞り込み前の全ファイル。手動開閉があれば優先する。
+      // 手動開閉があれば優先する。
       // 経緯: compact-file-tree-and-settings / テスト: collapses fully viewed folders by default and allows reopening
       const collapsed = directoryOverrides.get(node.path) ?? allViewed;
 
