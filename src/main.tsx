@@ -4,7 +4,11 @@ import { App } from './App';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    const base = import.meta.env.BASE_URL || './';
+    const swUrl = base.startsWith('/')
+      ? `${base}sw.js`
+      : new URL('sw.js', document.baseURI).href;
+    navigator.serviceWorker.register(swUrl).catch(() => {
       // Service worker registration is optional
     });
   });

@@ -27,6 +27,7 @@ import {
   submitPullRequestReview,
 } from './lib/githubApi';
 import { detectLanguage } from './lib/langMap';
+import { shouldProbeAuthServer } from './lib/pwaPaths';
 import {
   clearCachedPrs,
   listCachedPrKeys,
@@ -161,16 +162,21 @@ export function App() {
   // Probe server auth capabilities & OAuth callback session cookie
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: AuthServerConfig | null) => {
-        if (!cancelled && data) setServerConfig(data);
-      })
-      .catch(() => {
-        // Running statically without Node OAuth proxy
-      });
+    const canProbeServer =
+      typeof window !== 'undefined' && shouldProbeAuthServer(window.location.hostname);
 
-    if (typeof window !== 'undefined' && window.location.search.includes('auth=ok')) {
+    if (canProbeServer) {
+      fetch('/api/auth/config')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: AuthServerConfig | null) => {
+          if (!cancelled && data) setServerConfig(data);
+        })
+        .catch(() => {
+          // Running statically without Node OAuth proxy
+        });
+    }
+
+    if (canProbeServer && typeof window !== 'undefined' && window.location.search.includes('auth=ok')) {
       fetch('/api/auth/session')
         .then((res) => (res.ok ? res.json() : null))
         .then(async (data: { authenticated?: boolean; token?: string } | null) => {

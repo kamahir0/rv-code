@@ -1,11 +1,25 @@
-const CACHE_NAME = 'diffcode-shell-v1';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE_NAME = 'diffcode-shell-v2';
+const SHELL_RELATIVE_PATHS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+];
+
+// Service Worker のキャッシュ対象 URL を sw.js の配置先基準で解決する。
+// GitHub Pages 等のサブパス配信（/<repo>/）時にルート /index.html を 404 で取りに行かないため。
+// 経緯: support-github-pages-pwa / テスト: resolves service worker shell urls relative to subpath scope
+const SHELL_URLS = SHELL_RELATIVE_PATHS.map((rel) => new URL(rel, self.location.href).toString());
+const INDEX_URL = new URL('./index.html', self.location.href).toString();
+const API_PREFIX = new URL('./api/', self.location.href).pathname;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) => cache.addAll(SHELL_URLS))
       .then(() => self.skipWaiting()),
   );
 });
@@ -26,12 +40,12 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/api/')) return;
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(API_PREFIX) || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html').then((r) => r || Response.error())),
+      fetch(request).catch(() => caches.match(INDEX_URL).then((r) => r || Response.error())),
     );
     return;
   }

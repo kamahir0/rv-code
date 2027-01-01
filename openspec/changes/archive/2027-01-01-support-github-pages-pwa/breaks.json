@@ -1,0 +1,16 @@
+[
+  {
+    "file": "public/sw.js",
+    "from": "const SHELL_URLS = SHELL_RELATIVE_PATHS.map((rel) => new URL(rel, self.location.href).toString());",
+    "to": "const SHELL_URLS = SHELL_RELATIVE_PATHS.map((rel) => new URL(rel, self.location.origin).toString());",
+    "test": "resolves service worker shell urls relative to subpath scope",
+    "confirmed": "21d8c40aaed5"
+  },
+  {
+    "file": "src/lib/pwaPaths.ts",
+    "from": "return !hostname.toLowerCase().endsWith('.github.io');",
+    "to": "return true;",
+    "test": "skips oauth server probe on static github pages host",
+    "confirmed": "c3b6ed19efac"
+  }
+]

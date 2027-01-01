@@ -65,6 +65,16 @@ npm start
 
 ## Xiaomi Pad 7 / Android へのインストール（PWA）
 
+### GitHub Pages で公開して使う（推奨・無料・サーバー管理ゼロ）
+
+1. このリポジトリを GitHub の **Public** リポジトリとして push します。
+2. GitHub の **Settings → Pages → Source** で **`GitHub Actions`** を選択します。
+3. Actions タブで **`Deploy PWA to GitHub Pages`** を実行（初回 push で失敗している場合は Re-run）すると、`https://<user>.github.io/<repo>/` に PWA が公開されます（以後は `main` へ push するたびに自動更新）。
+4. Xiaomi Pad 7 / Android の Chrome で公開 URL を開き、メニューから **「ホーム画面に追加」** または **「アプリをインストール」** を選択します。
+5. ログイン画面のリンクから GitHub PAT を作成・コピーし、DiffCode の入力欄へ貼り付けてログインします（トークンは端末ブラウザ内のみに保存され、GitHub API へ直接送信されます）。
+
+### ローカル / 独自サーバーで使う
+
 1. 同一 LAN または HTTPS で配信したアプリ URL を Android Chrome で開きます。
 2. メニューから **「ホーム画面に追加」** または **「アプリをインストール」** を選択します。
 3. スタンドアロンアプリとして起動でき、横向き（3:2）・縦向き（2:3）のどちらも快適に表示されます。

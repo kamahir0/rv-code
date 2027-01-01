@@ -208,6 +208,42 @@ export function AuthPanel({
               Classic PAT: <code>repo</code>・<code>read:user</code> / Fine-grained PAT:{' '}
               <code>Pull requests: Read &amp; write</code>・<code>Contents: Read</code>（ブラウザから GitHub API へ直接送信）。
             </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 12 }}>
+              <a
+                href="https://github.com/settings/personal-access-tokens/new"
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  minHeight: 36,
+                  padding: '6px 2px',
+                  color: 'var(--vsc-info-fg)',
+                  textDecoration: 'none',
+                }}
+              >
+                <span>Fine-grained PAT を作成</span>
+                <IconExternal size={11} />
+              </a>
+              <a
+                href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=DiffCode%20PR%20Reviewer"
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  minHeight: 36,
+                  padding: '6px 2px',
+                  color: 'var(--vsc-info-fg)',
+                  textDecoration: 'none',
+                }}
+              >
+                <span>Classic PAT を作成</span>
+                <IconExternal size={11} />
+              </a>
+            </div>
           </form>
         </section>
 

@@ -11,3 +11,8 @@ Xiaomi Pad 7（横向き 3:2・縦向き 2:3）の Chrome でアプリを開き�
 
 `GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET`（または Device Flow 用 `GITHUB_CLIENT_ID`）を環境変数に設定して `npm run build && npm start` で起動し、実際の GitHub アカウントでログイン → PR 一覧取得 → 差分表示 → ログアウトまで操作する。
 → OAuth 認可後に安全にセッションが確立し、プライベート/パブリック PR の閲覧とログアウトが問題なく動作する。
+
+## M3 GitHub Pages 公開 URL からの実機 PWA インストール
+
+リポジトリを GitHub（Public）へ push し、Settings → Pages で Source を `GitHub Actions` に切り替え、Actions タブから `Deploy PWA to GitHub Pages` を実行（初回 push で失敗した場合は Re-run）する。完了後、`https://<user>.github.io/<repo>/` を Xiaomi Pad 7 の Chrome で開き、ホーム画面に追加して起動し、作成した PAT を貼り付けて PR 一覧・差分・テーマ切替を確認する。
+→ サブパス配信でアイコン・マニフェスト・Service Worker・シンタックスハイライトに 404 がなく、スタンドアロン PWA として快適に利用できる。
