@@ -801,9 +801,39 @@ describe('DiffCode app', () => {
     const tabbar = document.querySelector('.dc-tabbar');
     expect(tabbar).not.toBeNull();
     expect(within(tabbar as HTMLElement).getByRole('button', { name: 'Split' })).toBeInTheDocument();
-    expect(within(tabbar as HTMLElement).getByRole('checkbox', { name: '折り返し' })).toBeInTheDocument();
+    expect(within(tabbar as HTMLElement).queryByRole('checkbox', { name: '折り返し' })).not.toBeInTheDocument();
     expect(within(tabbar as HTMLElement).getByRole('checkbox', { name: '空白無視' })).toBeInTheDocument();
     expect(document.querySelector('.dc-diff-header')).toBeNull();
+  });
+
+  test('scrolls active tab into view and toggles wrapped tabs setting', async () => {
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+    try {
+      await enterDemo();
+      const sidebar = within(screen.getByLabelText('サイドバー'));
+      fireEvent.click(sidebar.getByText('tokenRefresh.ts'));
+
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      const tabbar = document.querySelector('.dc-tabbar') as HTMLElement;
+      expect(tabbar).not.toHaveClass('is-wrapped');
+      expect(within(tabbar).queryByRole('checkbox', { name: '折り返し' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '設定とアカウント' }));
+      const settingsDialog = await screen.findByRole('dialog', { name: '設定' });
+      expect(within(settingsDialog).getByRole('checkbox', { name: /行の折り返し/ })).toBeInTheDocument();
+      const wrapTabsToggle = within(settingsDialog).getByRole('checkbox', { name: 'タブを複数行で折り返す' });
+      expect(wrapTabsToggle).not.toBeChecked();
+      fireEvent.click(wrapTabsToggle);
+
+      expect(wrapTabsToggle).toBeChecked();
+      expect(tabbar).toHaveClass('is-wrapped');
+      expect(JSON.parse(window.localStorage.getItem('diffcode.preferences') ?? '{}').wrapTabs).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 
   test('renders full file context by default and toggles diff only mode', async () => {

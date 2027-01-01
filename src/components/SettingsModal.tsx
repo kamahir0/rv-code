@@ -148,6 +148,15 @@ export function SettingsModal({
             </label>
 
             <label className="dc-settings-row">
+              <span>タブを複数行で折り返す</span>
+              <input
+                type="checkbox"
+                checked={Boolean(preferences.wrapTabs)}
+                onChange={(e) => update('wrapTabs', e.target.checked)}
+              />
+            </label>
+
+            <label className="dc-settings-row">
               <span>既定差分モード</span>
               <select
                 className="dc-input"

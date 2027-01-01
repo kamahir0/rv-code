@@ -207,6 +207,7 @@ export interface EditorPreferences {
   fileTreeView: 'tree' | 'flat';
   hideGenerated: boolean;
   sidebarWidth?: number;
+  wrapTabs?: boolean;
 }
 
 export type DiffLineKind = 'context' | 'add' | 'del';

@@ -26,13 +26,12 @@ interface EditorTabBarProps {
   canExpandContext: boolean;
   diffMode: DiffMode;
   fullFileDiff: boolean;
-  wordWrap: boolean;
+  wrapTabs: boolean;
   ignoreWhitespace: boolean;
   onSelectTab: (tab: string) => void;
   onCloseTab: (tab: string) => void;
   onChangeDiffMode: (mode: DiffMode) => void;
   onToggleFullFileDiff: () => void;
-  onToggleWordWrap: () => void;
   onToggleIgnoreWhitespace: () => void;
 }
 
@@ -68,21 +67,31 @@ export function EditorTabBar({
   canExpandContext,
   diffMode,
   fullFileDiff,
-  wordWrap,
+  wrapTabs,
   ignoreWhitespace,
   onSelectTab,
   onCloseTab,
   onChangeDiffMode,
   onToggleFullFileDiff,
-  onToggleWordWrap,
   onToggleIgnoreWhitespace,
 }: EditorTabBarProps) {
   const fileMap = useMemo(() => new Map(files.map((f) => [f.filename, f])), [files]);
   const popoverId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 78, right: 8 });
+  const tabsContainerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // 新しく開いた／切り替えたタブが横スクロールの外に隠れないようビューポート内へ寄せる。
+  // 経緯: tabbar-wrap-and-autoscroll / テスト: scrolls active tab into view and toggles wrapped tabs setting
+  useEffect(() => {
+    if (wrapTabs) return;
+    const activeEl = tabsContainerRef.current?.querySelector('.dc-tab.is-active');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab, wrapTabs]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -133,8 +142,13 @@ export function EditorTabBar({
   const showWhitespaceToggle = !isSingleSideFile && !isBinary;
 
   return (
-    <div className="dc-tabbar">
-      <div className="dc-tabbar-tabs" role="tablist" aria-label="開いているタブ">
+    <div className={`dc-tabbar ${wrapTabs ? 'is-wrapped' : ''}`}>
+      <div
+        ref={tabsContainerRef}
+        className="dc-tabbar-tabs"
+        role="tablist"
+        aria-label="開いているタブ"
+      >
         {overviewOpen && (
           <div className={`dc-tab ${activeTab === OVERVIEW_TAB ? 'is-active' : ''}`}>
             <button
@@ -204,7 +218,7 @@ export function EditorTabBar({
         })}
       </div>
 
-      {isViewingDiff && (
+      {isViewingDiff && showModeToggle && (
         <div className="dc-tabbar-actions">
           {isPhone ? (
             <>
@@ -240,14 +254,6 @@ export function EditorTabBar({
                       <span>全体表示</span>
                     </label>
                   )}
-                  <label className="dc-popover-check">
-                    <input
-                      type="checkbox"
-                      checked={wordWrap}
-                      onChange={onToggleWordWrap}
-                    />
-                    <span>折り返し</span>
-                  </label>
                   {showWhitespaceToggle && (
                     <label className="dc-popover-check">
                       <input
@@ -287,37 +293,33 @@ export function EditorTabBar({
                   </button>
                 </div>
               )}
-              {showModeToggle && <span className="dc-tabbar-sep" aria-hidden="true" />}
-              <div className="dc-tabbar-checks" role="group" aria-label="差分表示オプション">
-                {showFullToggle && (
-                  <label className="dc-tabbar-check" title="ファイル全体表示 / 差分ハンクのみ表示を切替">
-                    <input
-                      type="checkbox"
-                      checked={fullFileDiff}
-                      onChange={onToggleFullFileDiff}
-                    />
-                    <span>全体表示</span>
-                  </label>
-                )}
-                <label className="dc-tabbar-check" title="長い行の折り返しを切替">
-                  <input
-                    type="checkbox"
-                    checked={wordWrap}
-                    onChange={onToggleWordWrap}
-                  />
-                  <span>折り返し</span>
-                </label>
-                {showWhitespaceToggle && (
-                  <label className="dc-tabbar-check" title="空白のみの差分を無視">
-                    <input
-                      type="checkbox"
-                      checked={ignoreWhitespace}
-                      onChange={onToggleIgnoreWhitespace}
-                    />
-                    <span>空白無視</span>
-                  </label>
-                )}
-              </div>
+              {(showFullToggle || showWhitespaceToggle) && (
+                <>
+                  {showModeToggle && <span className="dc-tabbar-sep" aria-hidden="true" />}
+                  <div className="dc-tabbar-checks" role="group" aria-label="差分表示オプション">
+                    {showFullToggle && (
+                      <label className="dc-tabbar-check" title="ファイル全体表示 / 差分ハンクのみ表示を切替">
+                        <input
+                          type="checkbox"
+                          checked={fullFileDiff}
+                          onChange={onToggleFullFileDiff}
+                        />
+                        <span>全体表示</span>
+                      </label>
+                    )}
+                    {showWhitespaceToggle && (
+                      <label className="dc-tabbar-check" title="空白のみの差分を無視">
+                        <input
+                          type="checkbox"
+                          checked={ignoreWhitespace}
+                          onChange={onToggleIgnoreWhitespace}
+                        />
+                        <span>空白無視</span>
+                      </label>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

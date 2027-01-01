@@ -42,6 +42,7 @@ export const DEFAULT_PREFERENCES: EditorPreferences = {
   fileTreeView: 'tree',
   hideGenerated: false,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+  wrapTabs: false,
 };
 
 function safeGet(key: string): string | null {

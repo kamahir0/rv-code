@@ -1541,7 +1541,7 @@ export function App() {
                 canExpandContext={canExpandCurrentFile}
                 diffMode={diffMode}
                 fullFileDiff={preferences.fullFileDiff ?? true}
-                wordWrap={effectiveWordWrap}
+                wrapTabs={Boolean(preferences.wrapTabs)}
                 ignoreWhitespace={preferences.ignoreWhitespace}
                 onSelectTab={handleSelectTab}
                 onCloseTab={handleCloseTab}
@@ -1550,13 +1550,6 @@ export function App() {
                   updatePreferences({
                     ...preferences,
                     fullFileDiff: !(preferences.fullFileDiff ?? true),
-                  })
-                }
-                onToggleWordWrap={() =>
-                  updatePreferences({
-                    ...preferences,
-                    wordWrap: !effectiveWordWrap,
-                    wordWrapCustomized: true,
                   })
                 }
                 onToggleIgnoreWhitespace={() =>

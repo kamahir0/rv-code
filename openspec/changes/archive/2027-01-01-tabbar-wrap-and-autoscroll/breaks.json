@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/components/EditorTabBar.tsx",
+    "from": "activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });",
+    "to": "// disabled",
+    "test": "scrolls active tab into view and toggles wrapped tabs setting",
+    "confirmed": "9307109781cb"
+  }
+]

@@ -1142,6 +1142,7 @@ body.dc-is-resizing * {
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-padding-inline: 18px;
   scrollbar-width: none;
   mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
@@ -1149,6 +1150,32 @@ body.dc-is-resizing * {
 
 .dc-tabbar-tabs::-webkit-scrollbar {
   display: none;
+}
+
+.dc-tabbar.is-wrapped {
+  height: auto;
+  min-height: var(--dc-tabbar-h);
+  align-items: stretch;
+}
+
+.dc-tabbar.is-wrapped .dc-tabbar-tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  overflow-y: visible;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.dc-tabbar.is-wrapped .dc-tab {
+  height: var(--dc-tabbar-h);
+  box-shadow: inset 0 -1px 0 var(--vsc-tabs-border);
+}
+
+.dc-tabbar.is-wrapped .dc-tabbar-actions {
+  align-self: stretch;
+  align-items: flex-start;
+  padding-top: 4px;
+  min-height: var(--dc-tabbar-h);
 }
 
 .dc-tab-select-btn {
