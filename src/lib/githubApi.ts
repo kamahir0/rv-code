@@ -533,6 +533,7 @@ const PR_VIEWED_STATES_QUERY = `
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
         id
+        reviewDecision
         files(first: 100, after: $after) {
           pageInfo {
             hasNextPage
@@ -556,6 +557,7 @@ export async function fetchPullRequestViewedStates(
 ): Promise<PullRequestViewedSnapshot> {
   let after: string | null = null;
   let pullRequestNodeId = '';
+  let reviewDecision: string | null = null;
   const viewedPaths: string[] = [];
 
   for (let page = 0; page < 10; page++) {
@@ -563,6 +565,7 @@ export async function fetchPullRequestViewedStates(
       repository?: {
         pullRequest?: {
           id?: string;
+          reviewDecision?: string | null;
           files?: {
             pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
             nodes?: Array<{ path?: string; viewerViewedState?: string } | null>;
@@ -580,6 +583,9 @@ export async function fetchPullRequestViewedStates(
       throw new GitHubApiError('PR の GraphQL ID を取得できませんでした。', 'not-found', 404);
     }
     pullRequestNodeId = prNode.id;
+    if (page === 0) {
+      reviewDecision = prNode.reviewDecision ?? null;
+    }
     for (const node of prNode.files?.nodes ?? []) {
       if (node?.path && node.viewerViewedState === 'VIEWED') {
         viewedPaths.push(node.path);
@@ -591,7 +597,7 @@ export async function fetchPullRequestViewedStates(
     after = prNode.files.pageInfo.endCursor;
   }
 
-  return { pullRequestNodeId, viewedPaths };
+  return { pullRequestNodeId, viewedPaths, reviewDecision };
 }
 
 const MARK_FILE_VIEWED_MUTATION = `

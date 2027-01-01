@@ -792,6 +792,13 @@ describe('DiffCode app', () => {
     expect(within(mergeBox).getByText(/CI 失敗あり/)).toBeInTheDocument();
     expect(within(mergeBox).getByText('コンフリクトなし・マージ可能')).toBeInTheDocument();
 
+    // Approve via the review row button in the merge status box (same pattern as GitHub)
+    fireEvent.click(within(mergeBox).getByRole('button', { name: 'レビュー / Approve' }));
+    const reviewDialog = await screen.findByRole('dialog', { name: 'レビューを送信' });
+    fireEvent.click(within(reviewDialog).getByRole('radio', { name: /Approve/ }));
+    fireEvent.click(within(reviewDialog).getByRole('button', { name: 'デモレビューを確定' }));
+    expect(await within(mergeBox).findByText('Approved')).toBeInTheDocument();
+
     fireEvent.click(within(mergeBox).getByRole('button', { name: 'Merge' }));
     const mergeDialog = await screen.findByRole('dialog', { name: 'Pull Request をマージ' });
     expect(within(mergeDialog).getByRole('radio', { name: /Squash and merge/ })).toBeChecked();
@@ -801,6 +808,14 @@ describe('DiffCode app', () => {
       expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
     });
     expect(screen.getByText('Merged')).toBeInTheDocument();
+  });
+
+  test('renders commit timeline with arrows and head badge', async () => {
+    await enterDemo();
+    const timeline = screen.getByRole('list', { name: 'コミット履歴（古い順）' });
+    expect(within(timeline).getAllByRole('listitem')).toHaveLength(3);
+    expect(timeline.querySelectorAll('.dc-commit-arrow')).toHaveLength(2);
+    expect(within(timeline).getByText('HEAD')).toBeInTheDocument();
   });
 
   test('falls back to local viewed state when graphql fails', async () => {

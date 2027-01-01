@@ -120,6 +120,7 @@ describe('githubApi', () => {
               repository: {
                 pullRequest: {
                   id: 'PR_kwDO123',
+                  reviewDecision: 'APPROVED',
                   files: {
                     pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
                     nodes: [
@@ -141,6 +142,7 @@ describe('githubApi', () => {
               repository: {
                 pullRequest: {
                   id: 'PR_kwDO123',
+                  reviewDecision: 'APPROVED',
                   files: {
                     pageInfo: { hasNextPage: false, endCursor: null },
                     nodes: [{ path: 'src/c.ts', viewerViewedState: 'VIEWED' }],
@@ -167,6 +169,7 @@ describe('githubApi', () => {
 
     const snapshot = await fetchPullRequestViewedStates('tok', 'kamahir0', 'rv-code', 42);
     expect(snapshot.pullRequestNodeId).toBe('PR_kwDO123');
+    expect(snapshot.reviewDecision).toBe('APPROVED');
     expect(snapshot.viewedPaths).toEqual(['src/a.ts', 'src/c.ts']);
 
     await setPullRequestFileViewedOnGitHub('tok', 'PR_kwDO123', 'src/b.ts', true);

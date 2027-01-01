@@ -2664,33 +2664,50 @@ body.dc-is-resizing * {
 
 .dc-merge-box {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
+  flex-direction: column;
   border-radius: 6px;
   border: 1px solid var(--vsc-sidebar-border);
   background: var(--vsc-sidebar-bg);
+  overflow: hidden;
 }
 
 .dc-merge-box.is-merged {
-  padding: 8px 14px;
+  padding: 10px 14px;
 }
 
-.dc-merge-status-list {
+.dc-merge-row {
   display: flex;
   align-items: center;
-  gap: 10px 14px;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
-  min-width: 0;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--vsc-sidebar-border);
+}
+
+.dc-merge-row:last-child {
+  border-bottom: none;
+}
+
+.dc-merge-row-btn {
+  min-height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+@media (pointer: coarse) {
+  .dc-merge-row-btn {
+    min-height: 36px;
+    padding: 0 14px;
+  }
 }
 
 .dc-merge-status-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--vsc-editor-fg);
 }
@@ -2707,12 +2724,141 @@ body.dc-is-resizing * {
   color: var(--vsc-error-fg);
 }
 
+.dc-merge-status-item.is-muted svg {
+  color: var(--vsc-description-fg);
+}
+
+/* Commit timeline (oldest -> latest HEAD) */
+.dc-commit-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dc-commit-order-note {
+  font-size: 11px;
+  color: var(--vsc-description-fg);
+}
+
+.dc-commit-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dc-commit-timeline-item {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.dc-commit-rail {
+  width: 16px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 12px;
+}
+
+.dc-commit-node {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--vsc-description-fg);
+  background: var(--vsc-editor-bg);
+  flex-shrink: 0;
+}
+
+.dc-commit-node.is-head {
+  border-color: var(--vsc-info-fg);
+  background: var(--vsc-info-fg);
+}
+
+.dc-commit-node.is-active {
+  border-color: var(--vsc-focus-border);
+  background: var(--vsc-focus-border);
+}
+
+.dc-commit-connector {
+  flex: 1;
+  min-height: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--vsc-description-fg);
+  margin-top: 2px;
+  margin-bottom: -8px;
+}
+
+.dc-commit-line {
+  width: 1.5px;
+  flex: 1;
+  background: var(--vsc-widget-border);
+}
+
+.dc-commit-arrow {
+  display: block;
+  margin-top: -2px;
+  color: var(--vsc-description-fg);
+}
+
+.dc-commit-timeline-item .dc-commit-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--vsc-sidebar-border);
+  border-radius: 6px;
+}
+
+.dc-commit-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dc-commit-submeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--vsc-description-fg);
+}
+
+.dc-commit-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dc-commit-head-badge {
+  font-family: var(--dc-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--vsc-info-fg) 60%, transparent);
+  color: var(--vsc-info-fg);
+  background: color-mix(in srgb, var(--vsc-info-fg) 12%, transparent);
+}
+
 .dc-commit-row.is-clickable {
   width: 100%;
   text-align: left;
   background: transparent;
   color: var(--vsc-editor-fg);
-  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -2721,6 +2867,8 @@ body.dc-is-resizing * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .dc-commit-sha {
@@ -2733,10 +2881,15 @@ body.dc-is-resizing * {
 .dc-commit-row.is-active {
   background: var(--vsc-list-active-bg);
   color: var(--vsc-list-active-fg);
+  border-color: var(--vsc-focus-border);
 }
 
-.dc-commit-row.is-active .dc-commit-sha {
+.dc-commit-row.is-active .dc-commit-sha,
+.dc-commit-row.is-active .dc-commit-submeta,
+.dc-commit-row.is-active .dc-commit-head-badge {
   color: var(--vsc-list-active-fg);
+  border-color: color-mix(in srgb, var(--vsc-list-active-fg) 50%, transparent);
+  background: transparent;
 }
 
 .dc-commit-banner {

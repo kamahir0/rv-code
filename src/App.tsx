@@ -517,6 +517,16 @@ export function App() {
       .then((snapshot) => {
         if (cancelled) return;
         setPrNodeId(snapshot.pullRequestNodeId);
+        if (snapshot.reviewDecision !== undefined) {
+          setActivePr((prev) =>
+            prev &&
+            prev.owner === activePr.owner &&
+            prev.repo === activePr.repo &&
+            prev.number === activePr.number
+              ? { ...prev, reviewDecision: snapshot.reviewDecision ?? prev.reviewDecision }
+              : prev,
+          );
+        }
         setViewedFiles((prev) => {
           const merged = [...new Set([...prev, ...snapshot.viewedPaths])];
           saveViewedFiles(scope, merged);
@@ -879,8 +889,17 @@ export function App() {
           updatedAt: d.createdAt,
           htmlUrl: activePr.htmlUrl,
         }));
+        // デモモードではレビュー送信結果を reviewDecision に即時反映し、Overview ステータス行を切り替える。
+        // 経緯: overview-review-box-and-commit-timeline / テスト: shows merge status bar and merges demo pr
+        const nextDecision =
+          event === 'APPROVE'
+            ? 'APPROVED'
+            : event === 'REQUEST_CHANGES'
+              ? 'CHANGES_REQUESTED'
+              : activePr.reviewDecision;
         setActivePr({
           ...activePr,
+          reviewDecision: nextDecision,
           reviewComments: [...activePr.reviewComments, ...appendedComments],
           issueComments: body
             ? [
@@ -910,6 +929,10 @@ export function App() {
       );
       setDrafts([]);
       saveDraftComments(key, []);
+      if (event === 'APPROVE' || event === 'REQUEST_CHANGES') {
+        const nextDecision = event === 'APPROVE' ? 'APPROVED' : 'CHANGES_REQUESTED';
+        setActivePr((prev) => (prev ? { ...prev, reviewDecision: nextDecision } : prev));
+      }
       showToast(`レビュー (${event}) を GitHub に送信しました`);
       await loadPrByRef(activePr.owner, activePr.repo, activePr.number);
     },
@@ -1544,6 +1567,10 @@ export function App() {
                     activeCommitSha={activeCommit?.sha ?? null}
                     firstFile={currentFiles[0]?.filename ?? null}
                     onSelectCommit={(commit) => void handleSelectCommit(commit)}
+                    onOpenReviewModal={() => {
+                      setToast(null);
+                      setReviewModalOpen(true);
+                    }}
                     onOpenMergeModal={() => {
                       setToast(null);
                       setMergeModalOpen(true);

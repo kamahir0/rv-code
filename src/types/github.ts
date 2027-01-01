@@ -172,6 +172,7 @@ export interface CommitDetail {
 export interface PullRequestViewedSnapshot {
   pullRequestNodeId: string;
   viewedPaths: string[];
+  reviewDecision?: string | null;
 }
 
 export type AuthMode = 'oauth' | 'device' | 'pat' | 'demo';
