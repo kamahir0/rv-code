@@ -15,6 +15,7 @@ export const OVERVIEW_TAB = '__overview__';
 interface EditorTabBarProps {
   overviewOpen: boolean;
   openTabs: string[];
+  previewTab: string | null;
   activeTab: string;
   files: PrFile[];
   viewedSet: Set<string>;
@@ -56,6 +57,7 @@ function statusNameClass(status: PrFile['status']): string {
 export function EditorTabBar({
   overviewOpen,
   openTabs,
+  previewTab,
   activeTab,
   files,
   viewedSet,
@@ -158,11 +160,22 @@ export function EditorTabBar({
 
         {openTabs.map((filename) => {
           const active = activeTab === filename;
+          const isPreview = previewTab === filename;
           const viewed = viewedSet.has(filename);
           const file = fileMap.get(filename);
-          const nameCls = file ? `dc-tab-name ${statusNameClass(file.status)}` : 'dc-tab-name';
+          const nameCls = [
+            'dc-tab-name',
+            file ? statusNameClass(file.status) : '',
+            isPreview ? 'is-preview' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
           return (
-            <div key={filename} className={`dc-tab ${active ? 'is-active' : ''}`} title={filename}>
+            <div
+              key={filename}
+              className={`dc-tab ${active ? 'is-active' : ''}`}
+              title={isPreview ? `${filename}（プレビュー：再クリックで固定）` : filename}
+            >
               <button
                 type="button"
                 role="tab"

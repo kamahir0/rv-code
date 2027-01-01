@@ -137,7 +137,12 @@ export function App() {
   const [cachedPrCount, setCachedPrCount] = useState(() => listCachedPrKeys().length);
 
   const [overviewOpen, setOverviewOpen] = useState(true);
-  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [tabState, setTabState] = useState<{ openTabs: string[]; previewTab: string | null }>({
+    openTabs: [],
+    previewTab: null,
+  });
+  const openTabs = tabState.openTabs;
+  const previewTab = tabState.previewTab;
   const [activeEditorTab, setActiveEditorTab] = useState<string>(OVERVIEW_TAB);
   const [viewedFiles, setViewedFiles] = useState<string[]>([]);
   const [prNodeId, setPrNodeId] = useState<string | null>(null);
@@ -328,7 +333,7 @@ export function App() {
       setOverviewOpen(true);
       // PR を開いた直後に特定 1 ファイルのタブが勝手に開かないよう Overview のみとする。
       // 経緯: seti-icons-clean-tabs / テスト: does not pre-open a file tab when opening a pull request
-      setOpenTabs([]);
+      setTabState({ openTabs: [], previewTab: null });
       setActiveEditorTab(OVERVIEW_TAB);
       setSelectedExtensions([]);
       setSidebarTab('files');
@@ -471,7 +476,7 @@ export function App() {
     setPrs([]);
     setRepos([]);
     setOverviewOpen(true);
-    setOpenTabs([]);
+    setTabState({ openTabs: [], previewTab: null });
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
     setPrNodeId(null);
@@ -599,7 +604,22 @@ export function App() {
 
   const handleSelectFile = useCallback(
     (filename: string) => {
-      setOpenTabs((prev) => (prev.includes(filename) ? prev : [...prev, filename]));
+      // プレビュータブ（斜体）中の別ファイル選択は入替、同ファイル再クリックは固定化する。
+      // 経緯: vscode-preview-tab / テスト: supports vscode style preview tab replace and pin
+      setTabState((prev) => {
+        if (prev.openTabs.includes(filename)) {
+          return prev.previewTab === filename
+            ? { openTabs: prev.openTabs, previewTab: null }
+            : prev;
+        }
+        if (prev.previewTab && prev.openTabs.includes(prev.previewTab)) {
+          return {
+            openTabs: prev.openTabs.map((t) => (t === prev.previewTab ? filename : t)),
+            previewTab: filename,
+          };
+        }
+        return { openTabs: [...prev.openTabs, filename], previewTab: filename };
+      });
       setActiveEditorTab(filename);
       setCurrentHunkIndex(-1);
       if (isDrawer) setSidebarOpen(false);
@@ -608,7 +628,13 @@ export function App() {
   );
 
   const handleSelectTab = useCallback((tab: string) => {
-    if (tab === OVERVIEW_TAB) setOverviewOpen(true);
+    if (tab === OVERVIEW_TAB) {
+      setOverviewOpen(true);
+    } else {
+      setTabState((prev) =>
+        prev.previewTab === tab ? { openTabs: prev.openTabs, previewTab: null } : prev,
+      );
+    }
     setActiveEditorTab(tab);
   }, []);
 
@@ -621,14 +647,17 @@ export function App() {
         }
         return;
       }
-      setOpenTabs((prev) => {
-        const idx = prev.indexOf(tab);
-        const next = prev.filter((t) => t !== tab);
+      setTabState((prev) => {
+        const idx = prev.openTabs.indexOf(tab);
+        const nextTabs = prev.openTabs.filter((t) => t !== tab);
         if (activeEditorTab === tab) {
-          const fallback = next[idx] ?? next[idx - 1] ?? (overviewOpen ? OVERVIEW_TAB : '');
+          const fallback = nextTabs[idx] ?? nextTabs[idx - 1] ?? (overviewOpen ? OVERVIEW_TAB : '');
           setActiveEditorTab(fallback);
         }
-        return next;
+        return {
+          openTabs: nextTabs,
+          previewTab: prev.previewTab === tab ? null : prev.previewTab,
+        };
       });
     },
     [activeEditorTab, openTabs, overviewOpen],
@@ -763,10 +792,10 @@ export function App() {
         setSelectedExtensions([]);
         setOverviewOpen(true);
         if (detail.files[0]) {
-          setOpenTabs([detail.files[0].filename]);
+          setTabState({ openTabs: [detail.files[0].filename], previewTab: null });
           setActiveEditorTab(detail.files[0].filename);
         } else {
-          setOpenTabs([]);
+          setTabState({ openTabs: [], previewTab: null });
           setActiveEditorTab(OVERVIEW_TAB);
         }
         setSidebarTab('files');
@@ -785,7 +814,7 @@ export function App() {
     setActiveCommit(null);
     setSelectedExtensions([]);
     setOverviewOpen(true);
-    setOpenTabs([]);
+    setTabState({ openTabs: [], previewTab: null });
     setActiveEditorTab(OVERVIEW_TAB);
   }, [activePr]);
 
@@ -854,6 +883,11 @@ export function App() {
         saveDraftComments(key, next);
         return next;
       });
+      setTabState((prev) =>
+        prev.previewTab === activeFile.filename
+          ? { openTabs: prev.openTabs, previewTab: null }
+          : prev,
+      );
       showToast('コメントを下書きに保存しました');
     },
     [activeFile, activePr, showToast],
@@ -1496,6 +1530,7 @@ export function App() {
               <EditorTabBar
                 overviewOpen={overviewOpen}
                 openTabs={openTabs}
+                previewTab={previewTab}
                 activeTab={activeEditorTab}
                 files={currentFiles}
                 viewedSet={viewedSet}

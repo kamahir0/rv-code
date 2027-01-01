@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/App.tsx",
+    "from": "if (prev.previewTab && prev.openTabs.includes(prev.previewTab)) {\n          return {\n            openTabs: prev.openTabs.map((t) => (t === prev.previewTab ? filename : t)),\n            previewTab: filename,\n          };\n        }",
+    "to": "if (false) {\n          return prev;\n        }",
+    "test": "supports vscode style preview tab replace and pin",
+    "confirmed": "0ab8b07a7e23"
+  }
+]

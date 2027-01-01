@@ -1167,6 +1167,10 @@ body.dc-is-resizing * {
   white-space: nowrap;
 }
 
+.dc-tab-name.is-preview {
+  font-style: italic;
+}
+
 .dc-tabbar-actions {
   display: flex;
   align-items: center;

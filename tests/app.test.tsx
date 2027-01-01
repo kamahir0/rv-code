@@ -71,6 +71,46 @@ describe('DiffCode app', () => {
     expect(addedTab.querySelector('.dc-tab-name')).toHaveClass('dc-name-added');
   });
 
+  test('supports vscode style preview tab replace and pin', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+
+    // First click opens tokenRefresh.ts as preview (italic)
+    fireEvent.click(sidebar.getByText('tokenRefresh.ts'));
+    let previewTab = screen.getByRole('tab', { name: /tokenRefresh\.ts/ });
+    expect(previewTab.querySelector('.dc-tab-name')).toHaveClass('is-preview');
+
+    // Clicking another file replaces the preview tab instead of accumulating tabs
+    fireEvent.click(sidebar.getByText('syncQueue.ts'));
+    expect(screen.queryByRole('tab', { name: /tokenRefresh\.ts/ })).not.toBeInTheDocument();
+    previewTab = screen.getByRole('tab', { name: /syncQueue\.ts/ });
+    expect(previewTab.querySelector('.dc-tab-name')).toHaveClass('is-preview');
+
+    // Clicking the same file again pins it (removes italic)
+    fireEvent.click(sidebar.getByText('syncQueue.ts'));
+    expect(screen.getByRole('tab', { name: /syncQueue\.ts/ }).querySelector('.dc-tab-name')).not.toHaveClass('is-preview');
+
+    // Opening a third file keeps the pinned tab and opens the new file as preview
+    fireEvent.click(sidebar.getByText('package.json'));
+    expect(screen.getByRole('tab', { name: /syncQueue\.ts/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /package\.json/ }).querySelector('.dc-tab-name')).toHaveClass('is-preview');
+  });
+
+  test('pins preview tab when clicking the tab itself', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByText('tokenRefresh.ts'));
+    const tab = screen.getByRole('tab', { name: /tokenRefresh\.ts/ });
+    expect(tab.querySelector('.dc-tab-name')).toHaveClass('is-preview');
+
+    fireEvent.click(tab);
+    expect(screen.getByRole('tab', { name: /tokenRefresh\.ts/ }).querySelector('.dc-tab-name')).not.toHaveClass('is-preview');
+
+    fireEvent.click(sidebar.getByText('syncQueue.ts'));
+    expect(screen.getByRole('tab', { name: /tokenRefresh\.ts/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /syncQueue\.ts/ }).querySelector('.dc-tab-name')).toHaveClass('is-preview');
+  });
+
   test('removes proprietary risk ui while keeping hide generated toggle', async () => {
     await enterDemo();
     expect(screen.queryByText('AI レビュー要約（ローカル差分解析）')).not.toBeInTheDocument();
