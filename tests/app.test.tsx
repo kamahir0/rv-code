@@ -749,4 +749,141 @@ describe('DiffCode app', () => {
     expect(fullToggle).not.toBeChecked();
     expect(screen.queryAllByText(/createSyncQueue/)).toHaveLength(0);
   });
+
+  test('opens commit diff from overview and returns to full pr', async () => {
+    await enterDemo();
+    const commitBtn = screen.getByRole('button', {
+      name: /feat\(auth\): coalesce concurrent token refresh calls/,
+    });
+    fireEvent.click(commitBtn);
+
+    expect(await screen.findByRole('region', { name: 'コミット差分表示中' })).toBeInTheDocument();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    expect(sidebar.getByText('tokenRefresh.ts')).toBeInTheDocument();
+    expect(sidebar.queryByText('package-lock.json')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'PR 全体に戻る' }));
+    expect(screen.queryByRole('region', { name: 'コミット差分表示中' })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('サイドバー')).getByText('package-lock.json')).toBeInTheDocument();
+  });
+
+  test('shows merge status bar and merges demo pr', async () => {
+    await enterDemo();
+    expect(screen.queryByRole('button', { name: 'PR を承認（Approve）' })).not.toBeInTheDocument();
+    const mergeBox = screen.getByRole('region', { name: 'マージステータス' });
+    expect(within(mergeBox).getByText('Review required')).toBeInTheDocument();
+    expect(within(mergeBox).getByText(/CI 失敗あり/)).toBeInTheDocument();
+    expect(within(mergeBox).getByText('コンフリクトなし・マージ可能')).toBeInTheDocument();
+
+    fireEvent.click(within(mergeBox).getByRole('button', { name: 'Merge' }));
+    const mergeDialog = await screen.findByRole('dialog', { name: 'Pull Request をマージ' });
+    expect(within(mergeDialog).getByRole('radio', { name: /Squash and merge/ })).toBeChecked();
+    fireEvent.click(within(mergeDialog).getByRole('button', { name: 'マージを確定' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Merge' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Merged')).toBeInTheDocument();
+  });
+
+  test('falls back to local viewed state when graphql fails', async () => {
+    const scope = 'kamahir0/real-repo#7@headsha7';
+    window.localStorage.setItem(
+      'diffcode.authSession',
+      JSON.stringify({
+        mode: 'pat',
+        token: 'ghp_test',
+        user: { login: 'tester', name: 'Tester', avatarUrl: '', htmlUrl: 'https://github.com/tester' },
+        createdAt: '2027-01-01T00:00:00Z',
+      }),
+    );
+    window.localStorage.setItem(
+      'diffcode.viewed',
+      JSON.stringify({ [scope]: ['src/index.ts'] }),
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/graphql')) {
+        return new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403 });
+      }
+      if (url.includes('/search/issues')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 77,
+                number: 7,
+                title: 'feat: graphql fallback test',
+                state: 'open',
+                draft: false,
+                repository_url: 'https://api.github.com/repos/kamahir0/real-repo',
+                user: { login: 'tester', avatar_url: '', html_url: '' },
+                created_at: '2027-01-01T00:00:00Z',
+                updated_at: '2027-01-01T00:00:00Z',
+                html_url: 'https://github.com/kamahir0/real-repo/pull/7',
+                labels: [],
+                comments: 0,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/pulls/7')) {
+        return new Response(
+          JSON.stringify({
+            id: 77,
+            number: 7,
+            title: 'feat: graphql fallback test',
+            state: 'open',
+            draft: false,
+            body: 'body text',
+            user: { login: 'tester', avatar_url: '', html_url: '' },
+            head: { ref: 'feat', sha: 'headsha7' },
+            base: { ref: 'main', sha: 'basesha7' },
+            additions: 1,
+            deletions: 0,
+            changed_files: 1,
+            created_at: '2027-01-01T00:00:00Z',
+            updated_at: '2027-01-01T00:00:00Z',
+            html_url: 'https://github.com/kamahir0/real-repo/pull/7',
+            labels: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/pulls/7/files')) {
+        return new Response(
+          JSON.stringify([
+            {
+              sha: 'f1',
+              filename: 'src/index.ts',
+              status: 'modified',
+              additions: 1,
+              deletions: 0,
+              changes: 1,
+              patch: '@@ -1,1 +1,2 @@\n+export const ok = true;',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/check-runs')) {
+        return new Response(JSON.stringify({ check_runs: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    render(<App />);
+    const prItem = await screen.findByText('feat: graphql fallback test');
+    fireEvent.click(prItem);
+
+    const sidebar = within(await screen.findByLabelText('サイドバー'));
+    // Wait for the GraphQL fallback toast so assertions run after the rejected fetch settles.
+    await screen.findByText('GitHub Viewed 同期に失敗したためローカルに保存しました');
+    expect(await sidebar.findByLabelText('レビュー進捗')).toHaveTextContent('1/1 (100%)');
+    const folderBtn = sidebar.getByRole('button', { name: 'src フォルダを未確認に戻す' });
+    expect(folderBtn).toHaveAttribute('aria-pressed', 'true');
+  });
 });

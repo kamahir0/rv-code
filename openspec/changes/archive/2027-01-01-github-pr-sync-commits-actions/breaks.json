@@ -1,0 +1,16 @@
+[
+  {
+    "file": "src/lib/githubApi.ts",
+    "from": "if (err instanceof GitHubApiError && err.status === 409) {",
+    "to": "if (false) {",
+    "test": "merges pull request with head sha and handles 409 conflict",
+    "confirmed": "7e9f8062df16"
+  },
+  {
+    "file": "src/App.tsx",
+    "from": "      .catch(() => {\n        if (cancelled) return;\n        setPrNodeId(null);\n        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');\n      });",
+    "to": "      .catch(() => {\n        if (cancelled) return;\n        setPrNodeId(null);\n        setViewedFiles([]);\n      });",
+    "test": "falls back to local viewed state when graphql fails",
+    "confirmed": "c6519e8b7bf9"
+  }
+]

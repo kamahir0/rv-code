@@ -1,4 +1,4 @@
-import type { GitHubUser, PrDetail } from '../types/github';
+import type { CommitDetail, GitHubUser, PrDetail } from '../types/github';
 
 export const DEMO_USER: GitHubUser = {
   login: 'demo-reviewer',
@@ -655,4 +655,86 @@ export function createSyncQueue(): SyncQueue {
   return new SyncQueue();
 }
 `,
+};
+
+export const DEMO_COMMIT_DETAILS: Record<string, CommitDetail> = {
+  '4c21e0a998112233445566778899aabbccddeeff': {
+    sha: '4c21e0a998112233445566778899aabbccddeeff',
+    parentSha: '5e12c09b31a7d84e22c19f01b34a567890abcdef',
+    message: 'feat(worker): add exponential backoff retry queue',
+    authorName: 'Codex Agent',
+    date: '2026-12-31T14:22:00Z',
+    htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/4c21e0a',
+    files: [
+      {
+        sha: 'commit-f1',
+        filename: 'src/worker/syncQueue.ts',
+        status: 'modified',
+        additions: 12,
+        deletions: 2,
+        changes: 14,
+        patch: [
+          '@@ -10,6 +10,16 @@ const MAX_DELAY_MS = 30_000;',
+          ' export function computeBackoffMs(attempts: number): number {',
+          '-  return BASE_DELAY_MS * Math.max(1, attempts);',
+          '+  const exp = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1));',
+          '+  return exp;',
+          ' }',
+        ].join('\n'),
+      },
+    ],
+  },
+  '7d88b1234567890abcdef1234567890abcdef123': {
+    sha: '7d88b1234567890abcdef1234567890abcdef123',
+    parentSha: '4c21e0a998112233445566778899aabbccddeeff',
+    message: 'feat(auth): coalesce concurrent token refresh calls',
+    authorName: 'Codex Agent',
+    date: '2026-12-31T15:10:00Z',
+    htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/7d88b12',
+    files: [
+      {
+        sha: 'commit-f2',
+        filename: 'src/worker/tokenRefresh.ts',
+        status: 'added',
+        additions: 8,
+        deletions: 0,
+        changes: 8,
+        patch: [
+          '@@ -0,0 +1,6 @@',
+          '+let inflight: Promise<string> | null = null;',
+          '+export function refreshAccessToken(fetcher: () => Promise<string>): Promise<string> {',
+          '+  if (!inflight) {',
+          '+    inflight = fetcher().finally(() => { inflight = null; });',
+          '+  }',
+          '+  return inflight;',
+          '+}',
+        ].join('\n'),
+      },
+    ],
+  },
+  'a8f3d21c90b4e7f2a1d88c30f12b9a4412345678': {
+    sha: 'a8f3d21c90b4e7f2a1d88c30f12b9a4412345678',
+    parentSha: '7d88b1234567890abcdef1234567890abcdef123',
+    message: 'test: update retry queue tests and lockfile',
+    authorName: 'Codex Agent',
+    date: '2026-12-31T16:40:00Z',
+    htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/a8f3d21',
+    files: [
+      {
+        sha: 'commit-f3',
+        filename: 'package-lock.json',
+        status: 'modified',
+        additions: 4,
+        deletions: 2,
+        changes: 6,
+        patch: [
+          '@@ -1,4 +1,6 @@',
+          ' {',
+          '-  "lockfileVersion": 2',
+          '+  "lockfileVersion": 3',
+          ' }',
+        ].join('\n'),
+      },
+    ],
+  },
 };

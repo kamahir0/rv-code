@@ -1,15 +1,18 @@
 import type {
   CheckRun,
+  CommitDetail,
   CommitItem,
   FileStatus,
   GitHubRepoSummary,
   GitHubUser,
   IssueComment,
+  MergeMethod,
   PendingDraftComment,
   PrDetail,
   PrFile,
   PrQueue,
   PrSummary,
+  PullRequestViewedSnapshot,
   ReviewComment,
   ReviewEvent,
 } from '../types/github';
@@ -476,4 +479,240 @@ export async function createIssueComment(
     createdAt: String(data.created_at ?? new Date().toISOString()),
     htmlUrl: String(data.html_url ?? ''),
   };
+}
+
+export async function githubGraphql<T>(
+  token: string,
+  query: string,
+  variables: Record<string, unknown> = {},
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/graphql`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+  } catch (err) {
+    throw new GitHubApiError(
+      `ネットワークに接続できません。（${err instanceof Error ? err.message : String(err)}）`,
+      'network',
+    );
+  }
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new GitHubApiError('GraphQL 認証に失敗しました。', 'auth', 401);
+    }
+    if (res.status === 403 || res.status === 429) {
+      throw new GitHubApiError(`GraphQL 権限またはレート制限エラー (${res.status})`, 'rate-limit', res.status);
+    }
+    throw new GitHubApiError(`GitHub GraphQL エラー (${res.status})`, 'api', res.status);
+  }
+
+  const payload = (await res.json()) as {
+    data?: T;
+    errors?: Array<{ message?: string }>;
+  };
+  if (payload.errors && payload.errors.length > 0) {
+    const msg = payload.errors.map((e) => e.message).filter(Boolean).join(' / ') || 'GraphQL エラー';
+    throw new GitHubApiError(msg, 'api');
+  }
+  if (!payload.data) {
+    throw new GitHubApiError('GitHub GraphQL の応答が空です。', 'api');
+  }
+  return payload.data;
+}
+
+const PR_VIEWED_STATES_QUERY = `
+  query RvCodePrViewedStates($owner: String!, $repo: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $number) {
+        id
+        files(first: 100, after: $after) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            path
+            viewerViewedState
+          }
+        }
+      }
+    }
+  }
+`;
+
+export async function fetchPullRequestViewedStates(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+): Promise<PullRequestViewedSnapshot> {
+  let after: string | null = null;
+  let pullRequestNodeId = '';
+  const viewedPaths: string[] = [];
+
+  for (let page = 0; page < 10; page++) {
+    type ViewedQueryResult = {
+      repository?: {
+        pullRequest?: {
+          id?: string;
+          files?: {
+            pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+            nodes?: Array<{ path?: string; viewerViewedState?: string } | null>;
+          };
+        } | null;
+      } | null;
+    };
+    const data: ViewedQueryResult = await githubGraphql<ViewedQueryResult>(
+      token,
+      PR_VIEWED_STATES_QUERY,
+      { owner, repo, number, after },
+    );
+    const prNode = data.repository?.pullRequest;
+    if (!prNode?.id) {
+      throw new GitHubApiError('PR の GraphQL ID を取得できませんでした。', 'not-found', 404);
+    }
+    pullRequestNodeId = prNode.id;
+    for (const node of prNode.files?.nodes ?? []) {
+      if (node?.path && node.viewerViewedState === 'VIEWED') {
+        viewedPaths.push(node.path);
+      }
+    }
+    if (!prNode.files?.pageInfo?.hasNextPage || !prNode.files.pageInfo.endCursor) {
+      break;
+    }
+    after = prNode.files.pageInfo.endCursor;
+  }
+
+  return { pullRequestNodeId, viewedPaths };
+}
+
+const MARK_FILE_VIEWED_MUTATION = `
+  mutation RvCodeMarkFileAsViewed($pullRequestId: ID!, $path: String!) {
+    markFileAsViewed(input: { pullRequestId: $pullRequestId, path: $path }) {
+      pullRequest { id }
+    }
+  }
+`;
+
+const UNMARK_FILE_VIEWED_MUTATION = `
+  mutation RvCodeUnmarkFileAsViewed($pullRequestId: ID!, $path: String!) {
+    unmarkFileAsViewed(input: { pullRequestId: $pullRequestId, path: $path }) {
+      pullRequest { id }
+    }
+  }
+`;
+
+export async function setPullRequestFileViewedOnGitHub(
+  token: string,
+  pullRequestNodeId: string,
+  path: string,
+  isViewed: boolean,
+): Promise<void> {
+  await githubGraphql(
+    token,
+    isViewed ? MARK_FILE_VIEWED_MUTATION : UNMARK_FILE_VIEWED_MUTATION,
+    { pullRequestId: pullRequestNodeId, path },
+  );
+}
+
+export async function getCommitDetail(
+  token: string,
+  owner: string,
+  repo: string,
+  sha: string,
+): Promise<CommitDetail> {
+  const { data } = await githubFetch<Record<string, unknown>>(
+    `/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}`,
+    token,
+  );
+  const commitObj = (data.commit ?? {}) as Record<string, unknown>;
+  const authorObj = (commitObj.author ?? {}) as Record<string, unknown>;
+  const ghAuthor = data.author as Record<string, unknown> | undefined;
+  const parents = Array.isArray(data.parents) ? data.parents : [];
+  const parentSha = String((parents[0] as Record<string, unknown> | undefined)?.sha ?? '');
+  const rawFiles = Array.isArray(data.files) ? data.files : [];
+  const files: PrFile[] = rawFiles.map((item) => {
+    const f = item as Record<string, unknown>;
+    const patch = typeof f.patch === 'string' ? f.patch : undefined;
+    return {
+      sha: String(f.sha ?? ''),
+      filename: String(f.filename ?? ''),
+      previousFilename: typeof f.previous_filename === 'string' ? f.previous_filename : undefined,
+      status: String(f.status ?? 'modified') as FileStatus,
+      additions: Number(f.additions ?? 0),
+      deletions: Number(f.deletions ?? 0),
+      changes: Number(f.changes ?? 0),
+      patch,
+      blobUrl: typeof f.blob_url === 'string' ? f.blob_url : undefined,
+      isBinary: !patch && Number(f.changes ?? 0) === 0 && f.status !== 'renamed',
+    };
+  });
+
+  return {
+    sha: String(data.sha ?? sha),
+    parentSha,
+    message: String(commitObj.message ?? '').split('\n')[0],
+    authorName: String(authorObj.name ?? ghAuthor?.login ?? 'unknown'),
+    date: String(authorObj.date ?? ''),
+    htmlUrl: String(data.html_url ?? ''),
+    files,
+  };
+}
+
+export async function mergePullRequest(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  params: {
+    mergeMethod: MergeMethod;
+    sha: string;
+    commitTitle?: string;
+  },
+): Promise<{ merged: boolean; message: string; sha?: string }> {
+  try {
+    const { data } = await githubFetch<{ merged?: boolean; message?: string; sha?: string }>(
+      `/repos/${owner}/${repo}/pulls/${number}/merge`,
+      token,
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          merge_method: params.mergeMethod,
+          sha: params.sha,
+          ...(params.commitTitle ? { commit_title: params.commitTitle } : {}),
+        }),
+      },
+    );
+    return {
+      merged: Boolean(data.merged),
+      message: data.message ?? 'Pull Request をマージしました。',
+      sha: data.sha,
+    };
+  } catch (err) {
+    // 409 は headSha 不一致（最新コミット追加等）で起きるため、再読込を促す文言に変換する。
+    // 経緯: github-pr-sync-commits-actions / テスト: merges pull request with head sha and handles 409 conflict
+    if (err instanceof GitHubApiError && err.status === 409) {
+      throw new GitHubApiError(
+        'HEAD コミットが更新されているためマージできません。最新状態を再読込してからもう一度お試しください。',
+        'api',
+        409,
+      );
+    }
+    if (err instanceof GitHubApiError && err.status === 405) {
+      throw new GitHubApiError(
+        'この PR は現在マージできません（コンフリクト・Draft・ブランチ保護設定などを確認してください）。',
+        'api',
+        405,
+      );
+    }
+    throw err;
+  }
 }

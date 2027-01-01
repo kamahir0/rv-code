@@ -1,15 +1,27 @@
 import { useState } from 'react';
-import type { PrDetail } from '../types/github';
+import type { CommitItem, PrDetail } from '../types/github';
 import { MarkdownView } from './MarkdownView';
 import { IconArrowRight, IconBranch, IconCheck, IconExternal, IconWarning } from './Icons';
 
 interface PrOverviewProps {
   pr: PrDetail;
+  activeCommitSha?: string | null;
+  firstFile?: string | null;
+  onSelectCommit?: (commit: CommitItem) => void;
+  onOpenMergeModal?: () => void;
   onOpenFile: (filename: string) => void;
   onAddIssueComment: (body: string) => Promise<void>;
 }
 
-export function PrOverview({ pr, onOpenFile, onAddIssueComment }: PrOverviewProps) {
+export function PrOverview({
+  pr,
+  activeCommitSha = null,
+  firstFile,
+  onSelectCommit,
+  onOpenMergeModal,
+  onOpenFile,
+  onAddIssueComment,
+}: PrOverviewProps) {
   const [commentBody, setCommentBody] = useState('');
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -29,7 +41,38 @@ export function PrOverview({ pr, onOpenFile, onAddIssueComment }: PrOverviewProp
     }
   }
 
-  const firstSourceFile = pr.files[0]?.filename;
+  const firstSourceFile = firstFile === undefined ? pr.files[0]?.filename : firstFile ?? undefined;
+  const totalChecks = pr.checkRuns.length;
+  const failedChecks = pr.checkRuns.filter(
+    (c) => c.conclusion === 'failure' || c.conclusion === 'timed_out',
+  ).length;
+  const pendingChecks = pr.checkRuns.filter((c) => c.status !== 'completed').length;
+  const hasConflict = pr.mergeableState === 'dirty';
+  const mergeDisabled = pr.draft || hasConflict;
+
+  const reviewLabel =
+    pr.reviewDecision === 'APPROVED'
+      ? { text: 'Approved', tone: 'is-ok' }
+      : pr.reviewDecision === 'CHANGES_REQUESTED'
+        ? { text: 'Changes requested', tone: 'is-fail' }
+        : pr.reviewDecision === 'REVIEW_REQUIRED'
+          ? { text: 'Review required', tone: 'is-warn' }
+          : null;
+
+  const checksLabel =
+    totalChecks === 0
+      ? null
+      : failedChecks > 0
+        ? { text: `CI 失敗あり (${failedChecks}/${totalChecks})`, tone: 'is-fail' }
+        : pendingChecks > 0
+          ? { text: `CI 実行中 (${totalChecks - pendingChecks}/${totalChecks})`, tone: 'is-warn' }
+          : { text: `CI 全件成功 (${totalChecks})`, tone: 'is-ok' };
+
+  const conflictLabel = pr.draft
+    ? { text: 'Draft PR（マージ不可）', tone: 'is-warn' }
+    : hasConflict
+      ? { text: 'コンフリクトあり', tone: 'is-fail' }
+      : { text: 'コンフリクトなし・マージ可能', tone: 'is-ok' };
 
   return (
     <div className="dc-overview">
@@ -88,7 +131,55 @@ export function PrOverview({ pr, onOpenFile, onAddIssueComment }: PrOverviewProp
             </button>
           )}
         </div>
+
       </header>
+
+      {pr.state === 'open' && onOpenMergeModal && (
+        <section className="dc-merge-box" aria-label="マージステータス">
+          <div className="dc-merge-status-list">
+            {reviewLabel && (
+              <span className={`dc-merge-status-item ${reviewLabel.tone}`}>
+                {reviewLabel.tone === 'is-ok' ? <IconCheck size={13} /> : <IconWarning size={13} />}
+                <span>{reviewLabel.text}</span>
+              </span>
+            )}
+            {checksLabel && (
+              <span className={`dc-merge-status-item ${checksLabel.tone}`}>
+                {checksLabel.tone === 'is-ok' ? <IconCheck size={13} /> : <IconWarning size={13} />}
+                <span>{checksLabel.text}</span>
+              </span>
+            )}
+            <span className={`dc-merge-status-item ${conflictLabel.tone}`}>
+              {conflictLabel.tone === 'is-ok' ? <IconCheck size={13} /> : <IconWarning size={13} />}
+              <span>{conflictLabel.text}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="dc-btn-secondary dc-btn-merge-outline"
+            disabled={mergeDisabled}
+            title={
+              pr.draft
+                ? 'Draft PR はマージできません'
+                : hasConflict
+                  ? 'コンフリクトを解消してからマージしてください'
+                  : 'マージ確認ダイアログを開く'
+            }
+            onClick={onOpenMergeModal}
+          >
+            Merge
+          </button>
+        </section>
+      )}
+
+      {pr.state === 'merged' && (
+        <section className="dc-merge-box is-merged" aria-label="マージステータス">
+          <span className="dc-merge-status-item is-ok">
+            <IconCheck size={13} />
+            <span>Merged</span>
+          </span>
+        </section>
+      )}
 
       <section className="dc-overview-section">
         <h3>説明</h3>
@@ -135,19 +226,27 @@ export function PrOverview({ pr, onOpenFile, onAddIssueComment }: PrOverviewProp
         <section className="dc-overview-section">
           <h3>コミット ({pr.commits.length})</h3>
           <div className="dc-commit-list">
-            {pr.commits.map((c) => (
-              <div key={c.sha} className="dc-commit-row">
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {c.message}
-                </span>
-                <span
-                  className="tabular-nums"
-                  style={{ fontFamily: 'var(--dc-font-mono)', fontSize: 11.5, color: 'var(--vsc-description-fg)', flexShrink: 0 }}
+            {pr.commits.map((c) => {
+              const selected = activeCommitSha === c.sha;
+              return onSelectCommit ? (
+                <button
+                  key={c.sha}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`dc-commit-row is-clickable ${selected ? 'is-active' : ''}`}
+                  onClick={() => onSelectCommit(c)}
+                  title="クリックしてこのコミットの差分を表示"
                 >
-                  {c.sha.slice(0, 7)}
-                </span>
-              </div>
-            ))}
+                  <span className="dc-commit-msg">{c.message}</span>
+                  <span className="tabular-nums dc-commit-sha">{c.sha.slice(0, 7)}</span>
+                </button>
+              ) : (
+                <div key={c.sha} className="dc-commit-row">
+                  <span className="dc-commit-msg">{c.message}</span>
+                  <span className="tabular-nums dc-commit-sha">{c.sha.slice(0, 7)}</span>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

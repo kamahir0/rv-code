@@ -157,6 +157,23 @@ export interface AiDiffDigest {
   topFlags: Array<{ filename: string; flag: RiskFlag }>;
 }
 
+export type MergeMethod = 'merge' | 'squash' | 'rebase';
+
+export interface CommitDetail {
+  sha: string;
+  parentSha: string;
+  message: string;
+  authorName: string;
+  date: string;
+  htmlUrl: string;
+  files: PrFile[];
+}
+
+export interface PullRequestViewedSnapshot {
+  pullRequestNodeId: string;
+  viewedPaths: string[];
+}
+
 export type AuthMode = 'oauth' | 'device' | 'pat' | 'demo';
 
 export interface AuthSession {

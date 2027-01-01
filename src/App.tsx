@@ -5,9 +5,12 @@ import './styles/diff.css';
 import type {
   AuthServerConfig,
   AuthSession,
+  CommitDetail,
+  CommitItem,
   DiffMode,
   EditorPreferences,
   GitHubRepoSummary,
+  MergeMethod,
   PendingDraftComment,
   PrDetail,
   PrQueue,
@@ -16,15 +19,19 @@ import type {
 } from './types/github';
 import { classifyFile } from './lib/aiRiskAnalyzer';
 import type { FileAnalysis } from './types/github';
-import { DEMO_FULL_FILES, DEMO_PRS, DEMO_USER } from './lib/demoData';
+import { DEMO_COMMIT_DETAILS, DEMO_FULL_FILES, DEMO_PRS, DEMO_USER } from './lib/demoData';
 import {
   createIssueComment,
+  fetchPullRequestViewedStates,
+  getCommitDetail,
   getCurrentUser,
   getFileContentAtRef,
   getPullRequestDetail,
   listRepoPullRequests,
   listUserRepos,
+  mergePullRequest,
   searchPullRequests,
+  setPullRequestFileViewedOnGitHub,
   submitPullRequestReview,
 } from './lib/githubApi';
 import { shouldProbeAuthServer } from './lib/pwaPaths';
@@ -59,6 +66,7 @@ import { DiffViewer } from './components/DiffViewer';
 import { EditorTabBar, OVERVIEW_TAB } from './components/EditorTabBar';
 import { EditorWatermark } from './components/EditorWatermark';
 import { FileTreeSidebar } from './components/FileTreeSidebar';
+import { MergePrModal } from './components/MergePrModal';
 import { PrListSidebar } from './components/PrListSidebar';
 import { PrOverview } from './components/PrOverview';
 import { QuickOpenModal } from './components/QuickOpenModal';
@@ -132,6 +140,9 @@ export function App() {
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeEditorTab, setActiveEditorTab] = useState<string>(OVERVIEW_TAB);
   const [viewedFiles, setViewedFiles] = useState<string[]>([]);
+  const [prNodeId, setPrNodeId] = useState<string | null>(null);
+  const [activeCommit, setActiveCommit] = useState<CommitDetail | null>(null);
+  const [commitLoading, setCommitLoading] = useState(false);
   const [drafts, setDrafts] = useState<PendingDraftComment[]>([]);
   const [selectedExtensions, setSelectedExtensions] = useState<string[]>([]);
 
@@ -140,6 +151,7 @@ export function App() {
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [themePickerInstant, setThemePickerInstant] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
     clampSidebarWidth(loadPreferences().sidebarWidth),
   );
@@ -152,6 +164,7 @@ export function App() {
   const [hunkCount, setHunkCount] = useState(0);
   const [currentHunkIndex, setCurrentHunkIndex] = useState(-1);
   const [inlineDraftTexts, setInlineDraftTexts] = useState<Record<string, string>>({});
+  const editorContentRef = useRef<HTMLDivElement | null>(null);
   const fullFileCacheRef = useRef<Map<string, string>>(new Map());
   const drawerRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
@@ -307,6 +320,8 @@ export function App() {
   const openPrDetail = useCallback(
     async (pr: PrDetail) => {
       setActivePr(pr);
+      setActiveCommit(null);
+      setPrNodeId(null);
       const scope = viewedScopeKey(pr.owner, pr.repo, pr.number, pr.headSha);
       setViewedFiles(loadViewedFiles(scope));
       setDrafts(loadDraftComments(prBaseKey(pr.owner, pr.repo, pr.number)));
@@ -457,6 +472,8 @@ export function App() {
     setOpenTabs([]);
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
+    setPrNodeId(null);
+    setActiveCommit(null);
     setDrafts([]);
     setSelectedExtensions([]);
     setInlineDraftTexts({});
@@ -475,10 +492,51 @@ export function App() {
     setSelectedRepo({ owner, repo });
   }, []);
 
+  // 実 GitHub PR の Viewed 状態を GraphQL でバックグラウンド同期する（失敗時はローカル維持＋通知）。
+  // 経緯: github-pr-sync-commits-actions / テスト: falls back to local viewed state when graphql fails
+  useEffect(() => {
+    if (!activePr || activePr.isDemo || !session?.token || isOffline) {
+      setPrNodeId(null);
+      return;
+    }
+    let cancelled = false;
+    const scope = viewedScopeKey(
+      activePr.owner,
+      activePr.repo,
+      activePr.number,
+      activePr.headSha,
+    );
+    fetchPullRequestViewedStates(
+      session.token,
+      activePr.owner,
+      activePr.repo,
+      activePr.number,
+    )
+      .then((snapshot) => {
+        if (cancelled) return;
+        setPrNodeId(snapshot.pullRequestNodeId);
+        setViewedFiles((prev) => {
+          const merged = [...new Set([...prev, ...snapshot.viewedPaths])];
+          saveViewedFiles(scope, merged);
+          return merged;
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPrNodeId(null);
+        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePr?.headSha, activePr?.isDemo, activePr?.number, activePr?.owner, activePr?.repo, isOffline, session?.token, showToast]);
+
+  const currentFiles = activeCommit ? activeCommit.files : activePr?.files ?? [];
+
   // 変更ファイル一覧と QuickOpen 用の分類結果（生成物・テストのみ使用）。
   const analyses = useMemo(() => {
     const map = new Map<string, FileAnalysis>();
-    for (const file of activePr?.files ?? []) {
+    for (const file of currentFiles) {
       const category = classifyFile(file.filename, file.patch);
       map.set(file.filename, {
         filename: file.filename,
@@ -488,30 +546,31 @@ export function App() {
       });
     }
     return map;
-  }, [activePr?.files]);
+  }, [currentFiles]);
 
   const viewedSet = useMemo(() => new Set(viewedFiles), [viewedFiles]);
 
   const activeFile = useMemo(
     () =>
       activePr && activeEditorTab !== OVERVIEW_TAB
-        ? activePr.files.find((f) => f.filename === activeEditorTab) ?? null
+        ? currentFiles.find((f) => f.filename === activeEditorTab) ?? null
         : null,
-    [activeEditorTab, activePr],
+    [activeEditorTab, activePr, currentFiles],
   );
 
   const activeFileIdx = useMemo(
     () =>
       activePr && activeFile
-        ? activePr.files.findIndex((f) => f.filename === activeFile.filename)
+        ? currentFiles.findIndex((f) => f.filename === activeFile.filename)
         : -1,
-    [activeFile, activePr],
+    [activeFile, activePr, currentFiles],
   );
 
-  // Reset hunk position whenever the active editor tab or PR changes.
+  // タブやコミット切替時にハンク位置とスクロール位置を先頭へ戻す。
   useEffect(() => {
     setCurrentHunkIndex(-1);
-  }, [activeEditorTab, activePr?.owner, activePr?.repo, activePr?.number]);
+    if (editorContentRef.current) editorContentRef.current.scrollTop = 0;
+  }, [activeCommit?.sha, activeEditorTab, activePr?.owner, activePr?.repo, activePr?.number]);
 
   const handleChangeInlineDraftText = useCallback((key: string, value: string) => {
     setInlineDraftTexts((prev) => ({ ...prev, [key]: value }));
@@ -581,6 +640,20 @@ export function App() {
     [activeEditorTab, openTabs, overviewOpen],
   );
 
+  const syncViewedToGitHub = useCallback(
+    (filenames: string[], isViewed: boolean) => {
+      if (!activePr || activePr.isDemo || !session?.token || isOffline || !prNodeId) return;
+      void Promise.all(
+        filenames.map((filename) =>
+          setPullRequestFileViewedOnGitHub(session.token!, prNodeId, filename, isViewed),
+        ),
+      ).catch(() => {
+        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
+      });
+    },
+    [activePr, isOffline, prNodeId, session?.token, showToast],
+  );
+
   const setFileViewed = useCallback(
     (filename: string, isViewed: boolean) => {
       if (!activePr) return;
@@ -599,8 +672,9 @@ export function App() {
         saveViewedFiles(scope, next);
         return next;
       });
+      syncViewedToGitHub([filename], isViewed);
     },
-    [activePr],
+    [activePr, syncViewedToGitHub],
   );
 
   const handleSetFilesViewed = useCallback(
@@ -622,8 +696,9 @@ export function App() {
         saveViewedFiles(scope, next);
         return next;
       });
+      syncViewedToGitHub(filenames, isViewed);
     },
-    [activePr],
+    [activePr, syncViewedToGitHub],
   );
 
   const handleToggleViewed = useCallback(
@@ -636,21 +711,101 @@ export function App() {
   const handleViewedAndNext = useCallback(() => {
     if (!activePr || !activeFile) return;
     setFileViewed(activeFile.filename, true);
-    const total = activePr.files.length;
+    const total = currentFiles.length;
     // Advance to the next unreviewed file, or the immediately following file
     for (let offset = 1; offset < total; offset++) {
-      const candidate = activePr.files[(activeFileIdx + offset) % total];
+      const candidate = currentFiles[(activeFileIdx + offset) % total];
       if (!viewedSet.has(candidate.filename) && candidate.filename !== activeFile.filename) {
         handleSelectFile(candidate.filename);
         return;
       }
     }
     if (activeFileIdx < total - 1) {
-      handleSelectFile(activePr.files[activeFileIdx + 1].filename);
+      handleSelectFile(currentFiles[activeFileIdx + 1].filename);
     } else {
       showToast('全ファイルの確認が完了しました');
     }
-  }, [activeFile, activeFileIdx, activePr, handleSelectFile, setFileViewed, showToast, viewedSet]);
+  }, [activeFile, activeFileIdx, activePr, currentFiles, handleSelectFile, setFileViewed, showToast, viewedSet]);
+
+  const handleSelectCommit = useCallback(
+    async (commit: CommitItem) => {
+      if (!activePr) return;
+      setCommitLoading(true);
+      try {
+        let detail: CommitDetail | null = null;
+        if (activePr.isDemo) {
+          detail = DEMO_COMMIT_DETAILS[commit.sha] ?? {
+            sha: commit.sha,
+            parentSha: activePr.baseSha,
+            message: commit.message,
+            authorName: commit.authorName,
+            date: commit.date,
+            htmlUrl: commit.htmlUrl,
+            files: [],
+          };
+        } else if (session?.token) {
+          detail = await getCommitDetail(session.token, activePr.owner, activePr.repo, commit.sha);
+        }
+        if (!detail) return;
+        setActiveCommit(detail);
+        setSelectedExtensions([]);
+        setOverviewOpen(true);
+        if (detail.files[0]) {
+          setOpenTabs([detail.files[0].filename]);
+          setActiveEditorTab(detail.files[0].filename);
+        } else {
+          setOpenTabs([]);
+          setActiveEditorTab(OVERVIEW_TAB);
+        }
+        setSidebarTab('files');
+        if (isDrawer) setSidebarOpen(false);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'コミット差分の取得に失敗しました');
+      } finally {
+        setCommitLoading(false);
+      }
+    },
+    [activePr, isDrawer, session?.token, showToast],
+  );
+
+  const handleExitCommitView = useCallback(() => {
+    if (!activePr) return;
+    setActiveCommit(null);
+    setSelectedExtensions([]);
+    setOverviewOpen(true);
+    setOpenTabs(activePr.files[0] ? [activePr.files[0].filename] : []);
+    setActiveEditorTab(OVERVIEW_TAB);
+  }, [activePr]);
+
+  const handleMergePr = useCallback(
+    async (params: { mergeMethod: MergeMethod; commitTitle?: string }) => {
+      if (!activePr || !session) return;
+      if (session.mode === 'demo' || activePr.isDemo) {
+        setActivePr({ ...activePr, state: 'merged', mergeableState: null });
+        showToast(`デモ PR をマージしました（${params.mergeMethod}）`);
+        return;
+      }
+      if (!session.token) return;
+      const result = await mergePullRequest(
+        session.token,
+        activePr.owner,
+        activePr.repo,
+        activePr.number,
+        {
+          mergeMethod: params.mergeMethod,
+          sha: activePr.headSha,
+          commitTitle: params.commitTitle,
+        },
+      );
+      if (!result.merged) {
+        throw new Error(result.message || 'マージを完了できませんでした。');
+      }
+      setActivePr({ ...activePr, state: 'merged', mergeableState: null });
+      showToast(result.message);
+      await loadPrByRef(activePr.owner, activePr.repo, activePr.number);
+    },
+    [activePr, loadPrByRef, session, showToast],
+  );
 
   const handleJumpHunk = useCallback(
     (delta: 1 | -1) => {
@@ -795,8 +950,8 @@ export function App() {
   const activePrOwner = activePr?.owner ?? null;
   const activePrRepo = activePr?.repo ?? null;
   const activePrNumber = activePr?.number ?? null;
-  const activePrHeadSha = activePr?.headSha ?? null;
-  const activePrBaseSha = activePr?.baseSha ?? null;
+  const activePrHeadSha = activeCommit?.sha ?? activePr?.headSha ?? null;
+  const activePrBaseSha = activeCommit?.parentSha || activePr?.baseSha || null;
   const activePrIsDemo = activePr?.isDemo ?? false;
   const activeFileName = activeFile?.filename ?? null;
   const activeFileStatus = activeFile?.status ?? null;
@@ -875,7 +1030,7 @@ export function App() {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && !themePickerOpen && !settingsOpen && !reviewModalOpen) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && !themePickerOpen && !settingsOpen && !reviewModalOpen && !mergeModalOpen) {
         if (activePr) {
           e.preventDefault();
           setQuickOpenOpen((prev) => !prev);
@@ -883,13 +1038,13 @@ export function App() {
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !themePickerOpen && !settingsOpen && !reviewModalOpen && !mergeModalOpen && !quickOpenOpen) {
         e.preventDefault();
         if (session) setSidebarOpen((prev) => !prev);
         return;
       }
 
-      if (!inEditable && ((e.ctrlKey || e.metaKey) || e.altKey) && (e.key.toLowerCase() === 'w' || e.code === 'KeyW') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
+      if (!inEditable && ((e.ctrlKey || e.metaKey) || e.altKey) && (e.key.toLowerCase() === 'w' || e.code === 'KeyW') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !mergeModalOpen && !quickOpenOpen) {
         if (activePr) {
           e.preventDefault();
           handleCloseActiveTab();
@@ -897,7 +1052,7 @@ export function App() {
         return;
       }
 
-      if (!inEditable && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !quickOpenOpen) {
+      if (!inEditable && e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !themePickerOpen && !settingsOpen && !reviewModalOpen && !mergeModalOpen && !quickOpenOpen) {
         if (activePr) {
           e.preventDefault();
           handleCycleTab(e.key === 'ArrowRight' ? 1 : -1);
@@ -909,13 +1064,14 @@ export function App() {
         if (quickOpenOpen) setQuickOpenOpen(false);
         else if (themePickerOpen) setThemePickerOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
+        else if (mergeModalOpen) setMergeModalOpen(false);
         else if (reviewModalOpen) setReviewModalOpen(false);
         else if (isDrawer && sidebarOpen) setSidebarOpen(false);
         return;
       }
 
       if (inEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (reviewModalOpen || settingsOpen || quickOpenOpen) return;
+      if (reviewModalOpen || mergeModalOpen || settingsOpen || quickOpenOpen) return;
 
       if (e.key === 't') {
         e.preventDefault();
@@ -957,6 +1113,7 @@ export function App() {
     handleToggleDiffMode,
     handleViewedAndNext,
     isDrawer,
+    mergeModalOpen,
     quickOpenOpen,
     reviewModalOpen,
     session,
@@ -969,7 +1126,7 @@ export function App() {
   const hasOtherUnviewed = Boolean(
     activePr &&
       activeFile &&
-      activePr.files.some(
+      currentFiles.some(
         (f) => f.filename !== activeFile.filename && !viewedSet.has(f.filename),
       ),
   );
@@ -1146,7 +1303,7 @@ export function App() {
             activeTab={sidebarTab}
             sidebarOpen={sidebarOpen}
             hasActivePr={Boolean(activePr)}
-            fileCount={activePr?.files.length ?? 0}
+            fileCount={currentFiles.length}
             draftCount={drafts.length}
             isPhone={false}
             onSelectTab={handleSelectSidebarTab}
@@ -1198,9 +1355,9 @@ export function App() {
             )}
             {sidebarTab === 'files' && (
               <FileTreeSidebar
-                key={activePrKey ?? 'no-pr'}
+                key={`${activePrKey ?? 'no-pr'}:${activeCommit?.sha ?? 'pr'}`}
                 hasActivePr={Boolean(activePr)}
-                files={activePr?.files ?? []}
+                files={currentFiles}
                 analyses={analyses}
                 activeFile={activeFile?.filename ?? null}
                 viewedSet={viewedSet}
@@ -1266,8 +1423,12 @@ export function App() {
         )}
 
         <div className="dc-editor-area">
-          {prLoading && (
-            <div className="dc-top-progress" role="status" aria-label="PR を読み込み中" />
+          {(prLoading || commitLoading) && (
+            <div
+              className="dc-top-progress"
+              role="status"
+              aria-label={commitLoading ? 'コミット差分を読み込み中' : 'PR を読み込み中'}
+            />
           )}
           {!session ? (
             <div className="dc-editor-content">
@@ -1311,7 +1472,7 @@ export function App() {
                 overviewOpen={overviewOpen}
                 openTabs={openTabs}
                 activeTab={activeEditorTab}
-                files={activePr.files}
+                files={currentFiles}
                 viewedSet={viewedSet}
                 isPhone={isPhone}
                 isViewingDiff={isViewingDiff}
@@ -1346,7 +1507,24 @@ export function App() {
                 }
               />
 
-              <div className="dc-editor-content">
+              {activeCommit && (
+                <div className="dc-commit-banner" role="region" aria-label="コミット差分表示中">
+                  <span className="dc-commit-banner-text">
+                    <span>コミット</span>{' '}
+                    <code className="tabular-nums">{activeCommit.sha.slice(0, 7)}</code>:{' '}
+                    <span>{activeCommit.message}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="dc-btn-secondary dc-commit-return-btn"
+                    onClick={handleExitCommitView}
+                  >
+                    PR 全体に戻る
+                  </button>
+                </div>
+              )}
+
+              <div className="dc-editor-content" ref={editorContentRef}>
                 {/* Overview を含む全タブを閉じたときのみ透かしとショートカット案内を出す。 */}
                 {/* 経緯: polish-vscode-workbench-ux / テスト: shows watermark and shortcuts when all tabs are closed */}
                 {!overviewOpen && openTabs.length === 0 ? (
@@ -1362,6 +1540,13 @@ export function App() {
                 ) : activeEditorTab === OVERVIEW_TAB || !activeFile ? (
                   <PrOverview
                     pr={activePr}
+                    activeCommitSha={activeCommit?.sha ?? null}
+                    firstFile={currentFiles[0]?.filename ?? null}
+                    onSelectCommit={(commit) => void handleSelectCommit(commit)}
+                    onOpenMergeModal={() => {
+                      setToast(null);
+                      setMergeModalOpen(true);
+                    }}
                     onOpenFile={handleSelectFile}
                     onAddIssueComment={handleAddIssueComment}
                   />
@@ -1393,7 +1578,7 @@ export function App() {
               <CommuteNavBar
                 visible={Boolean(activeFile)}
                 canPrevFile={activeFileIdx > 0}
-                canNextFile={Boolean(activePr && activeFileIdx < activePr.files.length - 1)}
+                canNextFile={Boolean(activePr && activeFileIdx < currentFiles.length - 1)}
                 hasOtherUnviewed={hasOtherUnviewed}
                 isCurrentViewed={Boolean(activeFile && viewedSet.has(activeFile.filename))}
                 canPrevHunk={hunkCount > 1 && currentHunkIndex > 0}
@@ -1407,7 +1592,7 @@ export function App() {
                 onNextHunk={() => handleJumpHunk(1)}
                 onPrevFile={() => {
                   if (activePr && activeFileIdx > 0) {
-                    handleSelectFile(activePr.files[activeFileIdx - 1].filename);
+                    handleSelectFile(currentFiles[activeFileIdx - 1].filename);
                   }
                 }}
                 onViewedAndNext={handleViewedAndNext}
@@ -1423,7 +1608,7 @@ export function App() {
           activeTab={sidebarTab}
           sidebarOpen={sidebarOpen}
           hasActivePr={Boolean(activePr)}
-          fileCount={activePr?.files.length ?? 0}
+          fileCount={currentFiles.length}
           draftCount={drafts.length}
           isPhone={true}
           onSelectTab={handleSelectSidebarTab}
@@ -1472,8 +1657,8 @@ export function App() {
 
       {activePr && (
         <QuickOpenModal
-          open={quickOpenOpen && !themePickerOpen && !settingsOpen && !reviewModalOpen}
-          files={activePr.files}
+          open={quickOpenOpen && !themePickerOpen && !settingsOpen && !reviewModalOpen && !mergeModalOpen}
+          files={currentFiles}
           viewedSet={viewedSet}
           onSelectFile={handleSelectFile}
           onOpenOverview={() => {
@@ -1486,7 +1671,7 @@ export function App() {
 
       {activePr && (
         <ReviewSubmitModal
-          key={activePrKey ?? 'none'}
+          key={`review-${activePrKey ?? 'none'}`}
           open={reviewModalOpen}
           prLabel={`${activePr.owner}/${activePr.repo}#${activePr.number}`}
           drafts={drafts}
@@ -1494,6 +1679,17 @@ export function App() {
           onClose={() => setReviewModalOpen(false)}
           onDeleteDraft={handleDeleteDraft}
           onSubmit={handleSubmitReview}
+        />
+      )}
+
+      {activePr && (
+        <MergePrModal
+          key={`merge-${activePrKey ?? 'none'}`}
+          open={mergeModalOpen}
+          pr={activePr}
+          isDemo={Boolean(activePr.isDemo)}
+          onClose={() => setMergeModalOpen(false)}
+          onMerge={handleMergePr}
         />
       )}
 
