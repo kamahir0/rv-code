@@ -64,7 +64,7 @@
   align-self: flex-start;
   width: 14px;
   min-width: 14px;
-  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-tabbar-h) - var(--dc-commute-h));
+  height: calc(100dvh - var(--dc-titlebar-h) - env(safe-area-inset-top) - var(--dc-tabbar-h) - var(--dc-commute-h));
   min-height: 180px;
   background: color-mix(in srgb, var(--vsc-editor-fg) 4%, var(--vsc-editor-bg));
   border-left: 1px solid var(--vsc-sidebar-border);
@@ -83,7 +83,7 @@
   top: 0;
   width: 10px;
   min-width: 10px;
-  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-tabbar-h) - var(--dc-commute-h) - var(--dc-bottomnav-h) - env(safe-area-inset-bottom));
+  height: calc(100dvh - var(--dc-titlebar-h) - env(safe-area-inset-top) - var(--dc-tabbar-h) - var(--dc-commute-h) - var(--dc-bottomnav-h) - env(safe-area-inset-bottom));
 }
 
 .dc-ruler-mark {
