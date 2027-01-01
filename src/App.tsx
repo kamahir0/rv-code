@@ -179,8 +179,8 @@ export function App() {
   const [inlineDraftTexts, setInlineDraftTexts] = useState<Record<string, string>>({});
   const editorContentRef = useRef<HTMLDivElement | null>(null);
   const fullFileCacheRef = useRef<Map<string, string>>(new Map());
-  const viewedSyncDisabledRef = useRef(false);
-  const viewedSyncToastShownRef = useRef(false);
+  const viewedSyncDisabledOwnersRef = useRef<Set<string>>(new Set());
+  const viewedSyncToastOwnersRef = useRef<Set<string>>(new Set());
   const viewedSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const drawerRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
@@ -202,7 +202,7 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const ms = toast.detail ? 7000 : 2600;
+    const ms = toast.detail ? 3600 : 2600;
     const t = window.setTimeout(() => setToast(null), ms);
     return () => window.clearTimeout(t);
   }, [toast]);
@@ -503,8 +503,8 @@ export function App() {
     setSelectedExtensions([]);
     setInlineDraftTexts({});
     fullFileCacheRef.current.clear();
-    viewedSyncDisabledRef.current = false;
-    viewedSyncToastShownRef.current = false;
+    viewedSyncDisabledOwnersRef.current.clear();
+    viewedSyncToastOwnersRef.current.clear();
     viewedSyncQueueRef.current = Promise.resolve();
     setCachedPrCount(0);
     setSidebarOpen(false);
@@ -521,21 +521,43 @@ export function App() {
   }, []);
 
   const notifyViewedSyncFailure = useCallback(
-    (err: unknown) => {
+    (owner: string, err: unknown) => {
       console.warn('[RVCode] GitHub Viewed sync failed:', err);
       const msg = err instanceof Error ? err.message : '';
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? (err as { status?: number }).status
+          : undefined;
+      const kind =
+        typeof err === 'object' && err !== null && 'kind' in err
+          ? (err as { kind?: string }).kind
+          : undefined;
+
+      const isOrgOAuthRestriction = /oauth app access restrictions/i.test(msg);
       const isPermanent =
-        /401|403|not accessible|forbidden|permission/i.test(msg) ||
-        (typeof err === 'object' &&
-          err !== null &&
-          'status' in err &&
-          ((err as { status?: number }).status === 401 || (err as { status?: number }).status === 403));
+        isOrgOAuthRestriction ||
+        status === 401 ||
+        status === 403 ||
+        /401|403|not accessible|forbidden|permission/i.test(msg);
       if (isPermanent) {
-        viewedSyncDisabledRef.current = true;
+        viewedSyncDisabledOwnersRef.current.add(owner);
       }
-      if (!viewedSyncToastShownRef.current) {
-        viewedSyncToastShownRef.current = true;
-        const detail = msg ? msg.slice(0, 160) : undefined;
+
+      if (!viewedSyncToastOwnersRef.current.has(owner)) {
+        viewedSyncToastOwnersRef.current.add(owner);
+        const detail = isOrgOAuthRestriction
+          ? `${owner} の OAuth アクセス制限`
+          : status === 401
+            ? '認証エラー (401)'
+            : status === 429 || /rate limit/i.test(msg)
+              ? 'レート制限 (429)'
+              : status === 403 || /not accessible|forbidden|permission/i.test(msg)
+                ? '権限不足 (403)'
+                : kind === 'network'
+                  ? 'ネットワークエラー'
+                  : status
+                    ? `HTTP ${status}`
+                    : undefined;
         showToast('GitHub Viewed 同期に失敗したためローカルに保存しました', detail);
       }
     },
@@ -549,8 +571,9 @@ export function App() {
       setPrNodeEntry(null);
       return;
     }
-    if (viewedSyncDisabledRef.current) return;
+    if (viewedSyncDisabledOwnersRef.current.has(activePr.owner)) return;
     let cancelled = false;
+    const owner = activePr.owner;
     const scope = viewedScopeKey(
       activePr.owner,
       activePr.repo,
@@ -586,7 +609,7 @@ export function App() {
       .catch((err) => {
         if (cancelled) return;
         setPrNodeEntry(null);
-        notifyViewedSyncFailure(err);
+        notifyViewedSyncFailure(owner, err);
       });
     return () => {
       cancelled = true;
@@ -763,19 +786,20 @@ export function App() {
         !session?.token ||
         isOffline ||
         !prNodeId ||
-        viewedSyncDisabledRef.current
+        viewedSyncDisabledOwnersRef.current.has(activePr.owner)
       ) {
         return;
       }
+      const owner = activePr.owner;
       const token = session.token;
       const nodeId = prNodeId;
       viewedSyncQueueRef.current = viewedSyncQueueRef.current
         .then(() => {
-          if (viewedSyncDisabledRef.current) return;
+          if (viewedSyncDisabledOwnersRef.current.has(owner)) return;
           return setPullRequestFilesViewedOnGitHub(token, nodeId, filenames, isViewed);
         })
         .catch((err) => {
-          notifyViewedSyncFailure(err);
+          notifyViewedSyncFailure(owner, err);
         });
     },
     [activeCommit, activePr, isOffline, notifyViewedSyncFailure, prNodeId, session?.token],
