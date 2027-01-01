@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rvcode-shell-v10';
+const CACHE_NAME = 'rvcode-shell-v11';
 const SHELL_RELATIVE_PATHS = [
   './',
   './index.html',
