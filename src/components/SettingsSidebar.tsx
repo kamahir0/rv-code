@@ -1,8 +1,9 @@
 import type { AuthSession, EditorPreferences } from '../types/github';
-import { IconClose, IconMoon, IconSun, IconTheme } from './Icons';
+import { IconClose, IconExternal, IconMoon, IconSun, IconTheme } from './Icons';
 
 interface SettingsSidebarProps {
   session: AuthSession | null;
+  oauthClientId?: string | null;
   preferences: EditorPreferences;
   activeThemeName: string;
   cachedPrCount: number;
@@ -17,6 +18,7 @@ interface SettingsSidebarProps {
 
 export function SettingsSidebar({
   session,
+  oauthClientId = null,
   preferences,
   activeThemeName,
   cachedPrCount,
@@ -185,6 +187,41 @@ export function SettingsSidebar({
                       : 'Device Flow'}
               </span>
             </div>
+            {(session.mode === 'oauth' || session.mode === 'device') && (() => {
+              const normalizedClientId =
+                typeof oauthClientId === 'string' ? oauthClientId.trim() : '';
+              const orgAccessUrl = normalizedClientId
+                ? `https://github.com/settings/connections/applications/${encodeURIComponent(normalizedClientId)}`
+                : 'https://github.com/settings/applications';
+              return (
+                <>
+                  <a
+                    href={orgAccessUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="dc-btn-secondary"
+                    style={{
+                      justifyContent: 'space-between',
+                      minHeight: 38,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <span>Organization アクセスを管理</span>
+                    <IconExternal size={13} />
+                  </a>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: 11.5,
+                      lineHeight: 1.5,
+                      color: 'var(--vsc-description-fg)',
+                    }}
+                  >
+                    Organization の PR が表示されないときに許可を追加・変更できます。変更後、PR 一覧の更新（↻）で反映されます（承認制の Org はオーナー承認後）。
+                  </p>
+                </>
+              );
+            })()}
             <button type="button" className="dc-btn-secondary" onClick={onLogout}>
               ログアウト
             </button>

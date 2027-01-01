@@ -236,4 +236,111 @@ describe('DiffCode app', () => {
     expect(document.querySelector('.dc-sidebar-backdrop')).toBeNull();
     expect(await screen.findByText('先に GitHub へログインするか、デモ PR でお試しください')).toBeInTheDocument();
   });
+
+  test('shows github organization access link in settings for oauth session', async () => {
+    window.localStorage.setItem(
+      'diffcode.authSession',
+      JSON.stringify({
+        mode: 'oauth',
+        token: 'gho_test_token',
+        user: { login: 'kamahir0', name: 'Test User', avatarUrl: '', htmlUrl: 'https://github.com/kamahir0' },
+        createdAt: '2027-01-01T00:00:00.000Z',
+      }),
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/auth/config')) {
+        return new Response(
+          JSON.stringify({
+            oauthWebEnabled: true,
+            deviceFlowEnabled: true,
+            demoEnabled: true,
+            oauthClientId: 'Ov23testClientId',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('api.github.com/search/issues')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const { unmount } = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '設定とアカウント' }));
+    const link = await screen.findByRole('link', { name: 'Organization アクセスを管理' });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/settings/connections/applications/Ov23testClientId',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+    unmount();
+
+    // Device Flow session without oauthClientId falls back to Authorized OAuth Apps list
+    window.localStorage.setItem(
+      'diffcode.authSession',
+      JSON.stringify({
+        mode: 'device',
+        token: 'gho_device_token',
+        user: { login: 'kamahir0', name: 'Test User', avatarUrl: '', htmlUrl: 'https://github.com/kamahir0' },
+        createdAt: '2027-01-01T00:00:00.000Z',
+      }),
+    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/auth/config')) {
+        return new Response(
+          JSON.stringify({
+            oauthWebEnabled: false,
+            deviceFlowEnabled: true,
+            demoEnabled: true,
+            oauthClientId: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('api.github.com/search/issues')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    const deviceView = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '設定とアカウント' }));
+    const fallbackLink = await screen.findByRole('link', { name: 'Organization アクセスを管理' });
+    expect(fallbackLink).toHaveAttribute('href', 'https://github.com/settings/applications');
+    deviceView.unmount();
+
+    // PAT session must not show the GitHub OAuth Organization access link
+    window.localStorage.setItem(
+      'diffcode.authSession',
+      JSON.stringify({
+        mode: 'pat',
+        token: 'ghp_test_token',
+        user: { login: 'kamahir0', name: 'Test User', avatarUrl: '', htmlUrl: 'https://github.com/kamahir0' },
+        createdAt: '2027-01-01T00:00:00.000Z',
+      }),
+    );
+    const patView = render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '設定とアカウント' }));
+    expect(screen.queryByRole('link', { name: 'Organization アクセスを管理' })).not.toBeInTheDocument();
+    patView.unmount();
+
+    // Demo mode must not show the GitHub OAuth Organization access link
+    window.localStorage.clear();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'デモ PR で試す' }));
+    await screen.findByRole('heading', {
+      name: 'feat: add retry queue and token refresh to sync worker',
+    });
+    fireEvent.click(screen.getByRole('button', { name: '設定とアカウント' }));
+    expect(screen.queryByRole('link', { name: 'Organization アクセスを管理' })).not.toBeInTheDocument();
+  });
 });

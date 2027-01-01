@@ -66,6 +66,7 @@ const DEFAULT_SERVER_CONFIG: AuthServerConfig = {
   oauthWebEnabled: false,
   deviceFlowEnabled: false,
   demoEnabled: true,
+  oauthClientId: null,
 };
 
 function demoToSummary(pr: PrDetail): PrSummary {
@@ -890,6 +891,7 @@ export function App() {
             {sidebarTab === 'settings' && (
               <SettingsSidebar
                 session={session}
+                oauthClientId={serverConfig.oauthClientId ?? null}
                 preferences={preferences}
                 activeThemeName={activeTheme.name}
                 cachedPrCount={cachedPrCount}

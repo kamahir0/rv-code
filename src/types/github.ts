@@ -170,6 +170,7 @@ export interface AuthServerConfig {
   oauthWebEnabled: boolean;
   deviceFlowEnabled: boolean;
   demoEnabled: boolean;
+  oauthClientId?: string | null;
 }
 
 export type DiffMode = 'split' | 'unified';

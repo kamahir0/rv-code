@@ -213,3 +213,41 @@ test('handles vercel rewritten auth route and preparsed body', async () => {
   assert.equal(polledCode, 'dev123');
   assert.equal(JSON.parse(pollRes.body).access_token, 'gho_device_ok');
 });
+
+test('returns public oauth client id in auth config without secrets', async () => {
+  const configured = createOAuthHandler({
+    clientId: 'cid_test',
+    clientSecret: 'csecret_test',
+    sessionSecret: 'ssecret_test',
+  });
+  const resA = createMockRes();
+  await configured(
+    { method: 'GET', headers: {} },
+    resA,
+    new URL('https://rv-code.vercel.app/api/auth/config'),
+  );
+  assert.equal(resA.status, 200);
+  assert.equal(resA.body.includes('csecret_test'), false);
+  assert.equal(resA.body.includes('ssecret_test'), false);
+  assert.deepEqual(JSON.parse(resA.body), {
+    oauthWebEnabled: true,
+    deviceFlowEnabled: true,
+    demoEnabled: true,
+    oauthClientId: 'cid_test',
+  });
+
+  const unconfigured = createOAuthHandler({ clientId: '   ', clientSecret: '' });
+  const resB = createMockRes();
+  await unconfigured(
+    { method: 'GET', headers: {} },
+    resB,
+    new URL('https://rv-code.vercel.app/api/auth/config'),
+  );
+  assert.equal(resB.status, 200);
+  assert.deepEqual(JSON.parse(resB.body), {
+    oauthWebEnabled: false,
+    deviceFlowEnabled: false,
+    demoEnabled: true,
+    oauthClientId: null,
+  });
+});

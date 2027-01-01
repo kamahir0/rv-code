@@ -128,7 +128,7 @@ function formatCookie(name, value, { maxAge, secure }) {
 }
 
 export function createOAuthHandler(options = {}) {
-  const clientId = options.clientId ?? process.env.GITHUB_CLIENT_ID ?? '';
+  const clientId = String(options.clientId ?? process.env.GITHUB_CLIENT_ID ?? '').trim();
   const clientSecret = options.clientSecret ?? process.env.GITHUB_CLIENT_SECRET ?? '';
   const callbackUrl = options.callbackUrl ?? process.env.GITHUB_OAUTH_CALLBACK_URL ?? '';
   const rawSessionSecret = options.sessionSecret ?? process.env.SESSION_SECRET ?? '';
@@ -144,7 +144,12 @@ export function createOAuthHandler(options = {}) {
     const secure = isSecureRequest(req);
 
     if (pathname === '/api/auth/config' && req.method === 'GET') {
-      sendJson(res, 200, { oauthWebEnabled, deviceFlowEnabled, demoEnabled: true });
+      sendJson(res, 200, {
+        oauthWebEnabled,
+        deviceFlowEnabled,
+        demoEnabled: true,
+        oauthClientId: clientId || null,
+      });
       return true;
     }
 
