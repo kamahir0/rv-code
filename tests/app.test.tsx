@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App';
+import { FileTreeSidebar } from '../src/components/FileTreeSidebar';
+import { DEMO_PRS } from '../src/lib/demoData';
 
 describe('DiffCode app', () => {
   beforeEach(() => {
@@ -38,10 +40,136 @@ describe('DiffCode app', () => {
   test('filters file tree by risk flags in ui', async () => {
     await enterDemo();
     const sidebar = screen.getByLabelText('サイドバー');
+    fireEvent.click(within(sidebar).getByRole('button', { name: /絞り込み/ }));
     const riskFilterBtn = await within(sidebar).findByRole('button', { name: /リスク \d+/ });
     fireEvent.click(riskFilterBtn);
     expect(within(sidebar).getByText('tokenRefresh.ts')).toBeInTheDocument();
     expect(within(sidebar).queryByText('package-lock.json')).not.toBeInTheDocument();
+  });
+
+  test('shows file search results regardless of collapsed folders', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByRole('button', { name: /絞り込み/ }));
+    const search = sidebar.getByRole('searchbox', { name: 'ファイル名・パスで検索' });
+    fireEvent.change(search, { target: { value: 'src/worker' } });
+    expect(sidebar.getByText('tokenRefresh.ts')).toBeInTheDocument();
+    expect(sidebar.getByText('syncQueue.ts')).toBeInTheDocument();
+    expect(sidebar.queryByText('useSyncStatus.ts')).not.toBeInTheDocument();
+    expect(sidebar.getByRole('status')).toHaveTextContent('2件');
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(sidebar.getByRole('button', { name: /worker/, expanded: true }));
+    expect(sidebar.queryByText('tokenRefresh.ts')).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'TOKEN' } });
+    expect(sidebar.getByText('tokenRefresh.ts')).toBeInTheDocument();
+    expect(sidebar.queryByText('syncQueue.ts')).not.toBeInTheDocument();
+    expect(sidebar.getByRole('status')).toHaveTextContent('1件');
+
+    fireEvent.change(search, { target: { value: 'unknown-file' } });
+    expect(sidebar.getByRole('status')).toHaveTextContent('0件');
+    expect(sidebar.queryByText('tokenRefresh.ts')).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(sidebar.queryByText('tokenRefresh.ts')).not.toBeInTheDocument();
+    expect(sidebar.getByText('package.json')).toBeInTheDocument();
+  });
+
+  test('hides filter controls by default and preserves active filters', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    const toggle = sidebar.getByRole('button', { name: /絞り込み/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(sidebar.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(sidebar.queryByRole('group', { name: 'ファイルフィルタ' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    fireEvent.change(sidebar.getByRole('searchbox'), { target: { value: 'token' } });
+    fireEvent.click(toggle);
+    expect(sidebar.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(sidebar.getByText('tokenRefresh.ts')).toBeInTheDocument();
+    expect(sidebar.queryByText('syncQueue.ts')).not.toBeInTheDocument();
+    expect(sidebar.getByRole('status')).toHaveTextContent('1件');
+    fireEvent.click(toggle);
+    expect(sidebar.getByRole('searchbox')).toHaveValue('token');
+  });
+
+  test('collapses fully viewed folders by default and allows reopening', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    const folder = sidebar.getByRole('button', { name: /worker/, expanded: true });
+    fireEvent.click(sidebar.getByRole('button', { name: 'src/worker フォルダを一括で確認済みにする' }));
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(sidebar.queryByText('tokenRefresh.ts')).not.toBeInTheDocument();
+    fireEvent.click(folder);
+    expect(sidebar.getByText('tokenRefresh.ts')).toBeInTheDocument();
+    fireEvent.click(sidebar.getByRole('button', { name: 'tokenRefresh.ts を未確認に戻す' }));
+    expect(folder).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('uses the full folder for viewed counts even when filters hide files', () => {
+    const files = [
+      { ...DEMO_PRS[0].files[0], filename: 'folder/a.ts' },
+      { ...DEMO_PRS[0].files[1], filename: 'folder/b.md' },
+    ];
+    const onSetFilesViewed = vi.fn();
+    const props = {
+      hasActivePr: true,
+      files,
+      analyses: new Map(),
+      activeFile: null,
+      viewedSet: new Set(['folder/a.ts']),
+      viewMode: 'tree' as const,
+      hideGenerated: false,
+      selectedExtensions: ['.ts'],
+      isDrawer: false,
+      onToggleViewMode: vi.fn(),
+      onToggleHideGenerated: vi.fn(),
+      onChangeSelectedExtensions: vi.fn(),
+      onSelectFile: vi.fn(),
+      onToggleViewed: vi.fn(),
+      onSetFilesViewed,
+      onOpenPrList: vi.fn(),
+      onCloseDrawer: vi.fn(),
+    };
+    const { rerender } = render(<FileTreeSidebar {...props} />);
+    const folder = screen.getByRole('button', { name: /folder.*1\/2/, expanded: true });
+    expect(folder).toBeInTheDocument();
+    expect(screen.getByText('a.ts')).toBeInTheDocument();
+    expect(screen.queryByText('b.md')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'folder フォルダを一括で確認済みにする' }));
+    expect(onSetFilesViewed).toHaveBeenCalledWith(['folder/a.ts', 'folder/b.md'], true);
+    rerender(<FileTreeSidebar {...props} viewedSet={new Set(['folder/a.ts', 'folder/b.md'])} />);
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('closes the theme dialog before a background extension list on Escape', async () => {
+    await enterDemo();
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    fireEvent.click(sidebar.getByRole('button', { name: /絞り込み/ }));
+    fireEvent.click(sidebar.getByRole('button', { name: /拡張子フィルタ: All/ }));
+    fireEvent.keyDown(window, { key: 't' });
+    const theme = screen.getByRole('dialog', { name: 'VS Code テーマを選択' });
+    expect(within(theme).getByRole('searchbox')).toHaveFocus();
+    fireEvent.keyDown(within(theme).getByRole('searchbox'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'VS Code テーマを選択' })).not.toBeInTheDocument();
+    expect(sidebar.getByRole('region', { name: '拡張子選択一覧' })).toBeInTheDocument();
+  });
+
+  test('opens settings and theme as dialogs without focusing search', async () => {
+    await enterDemo();
+    const sidebar = screen.getByLabelText('サイドバー');
+    fireEvent.click(screen.getByRole('button', { name: '設定とアカウント' }));
+    const settings = screen.getByRole('dialog', { name: '設定' });
+    expect(screen.getByLabelText('サイドバー')).toBe(sidebar);
+    fireEvent.click(within(settings).getByRole('button', { name: /Dark\+.*変更/ }));
+    const theme = screen.getByRole('dialog', { name: 'VS Code テーマを選択' });
+    expect(document.activeElement).toBe(theme);
+    expect(within(theme).getByRole('searchbox')).not.toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: '設定' })).not.toBeInTheDocument();
+    fireEvent.click(within(theme).getByRole('button', { name: '閉じる' }));
+    expect(screen.getByRole('dialog', { name: '設定' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '設定' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('サイドバー')).toBe(sidebar);
   });
 
   test('toggles split and unified diff modes', async () => {
@@ -474,7 +602,9 @@ describe('DiffCode app', () => {
     const sidebar = screen.getByLabelText('サイドバー');
     fireEvent.click(await within(sidebar).findByText('tokenRefresh.ts'));
 
-    expect(await screen.findByText('新規・全幅')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.dc-diff-table.is-single-pane')).not.toBeNull());
+    expect(screen.queryByText('新規・全幅')).not.toBeInTheDocument();
+    expect(screen.queryByText('削除・全幅')).not.toBeInTheDocument();
     expect(document.querySelector('.dc-diff-table.is-single-pane')).not.toBeNull();
     expect(document.querySelector('.dc-diff-table.is-split')).toBeNull();
   });
@@ -488,7 +618,8 @@ describe('DiffCode app', () => {
     });
     fireEvent.click(bulkBtn);
     expect(await within(sidebar).findByText('2/6 (33%)')).toBeInTheDocument();
-
+    fireEvent.click(within(sidebar).getByRole('button', { name: /worker/, expanded: false }));
+    fireEvent.click(within(sidebar).getByRole('button', { name: /絞り込み/ }));
     fireEvent.click(within(sidebar).getByRole('button', { name: /拡張子フィルタ: All/ }));
     const checklist = within(sidebar).getByRole('region', { name: '拡張子選択一覧' });
     const allCheckbox = within(checklist).getByRole('checkbox', { name: /^All/ });

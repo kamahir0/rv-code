@@ -1,108 +1,92 @@
-# RVCode — PR レビュー専用アプリ
+<p align="center">
+  <img src="public/icon-192.png" width="88" alt="RVCode のアイコン">
+</p>
 
-AI に作らせたコードの Pull Request を、外出先・移動中の **Xiaomi Pad 7（Android タブレット）** や一般の Android 端末でも、PC の VS Code に近い見やすさ・読みやすさでレビューするための PWA アプリです。
+<h1 align="center">RVCode</h1>
 
-本プロジェクトは [お願い駆動開発（onegai-driven-development）](https://github.com/kamahir0/onegai-driven-development) で開発しています。
+<p align="center">外出先でも、VS Code に近い操作感で GitHub の Pull Request をレビューする。</p>
 
-## 用語表（Glossary）
+<p align="center">
+  <strong><a href="https://rv-code.vercel.app/">RVCode を開く →</a></strong>
+</p>
+
+RVCode は、AI が作成したコードのレビューに特化した Web アプリです。Android タブレットを中心に、スマートフォンや PC でも使いやすい画面を提供します。
+
+## すぐ使う
+
+1. [RVCode](https://rv-code.vercel.app/) をブラウザで開く。
+2. **GitHub でログイン** を選び、GitHub へのアクセスを許可する。
+3. PR 一覧からレビューする PR を選ぶ。GitHub の PR URL を直接貼り付けて開くこともできる。
+
+**ログインせずに試したい方**は「デモ PR で試す」からサンプルのレビューを体験できます。
+
+![RVCode のデモ: ファイルツリーと左右分割のコード差分](docs/images/review-workbench.png)
+
+## できること
+
+- シンタックスハイライト付きでファイル全体を表示し、左右分割・統合差分を切り替えてコードを読む。変更箇所はスクロールバー横のマーカーでも確認できる。
+- ファイル・フォルダ単位で確認済みにし、拡張子や未確認のファイルで絞り込む。
+- 気になった行にコメントを下書きし、GitHub へレビューを送信する。
+- テスト削除、型チェックの回避、依存関係の変更など、注意深く読みたい箇所を見つける。
+- Dark+ を含む76種類の VS Code 系テーマを切り替え、好みのカスタムテーマも取り込む。
+- PR の説明文・コメントを Markdown として読む。
+
+外付けキーボードでは、`j` / `k` で変更箇所の移動、`v` で確認済みにして次へ、`s` で差分表示切替、`t` でテーマ選択、`Ctrl+B`（Mac は `Cmd+B`）でサイドバーの開閉、`Esc` で閉じる操作もできます。
+
+## ホーム画面から起動する
+
+RVCode は PWA（Progressive Web App）です。アプリストアからダウンロードする必要はなく、ブラウザからそのまま使用できます。
+
+### Android・Android タブレット
+
+1. Chrome で [RVCode](https://rv-code.vercel.app/) を開く。
+2. メニュー（⋮）から「ホーム画面に追加」または「アプリをインストール」を選ぶ。
+3. ホーム画面の RVCode アイコンから起動する。
+
+### iPad・iPhone
+
+1. Safari で [RVCode](https://rv-code.vercel.app/) を開く。
+2. 共有メニューから「ホーム画面に追加」を選ぶ。
+3. 「Webアプリとして開く」が表示される場合はオンにし、「追加」をタップする。
+
+[Apple のホーム画面追加手順（iPad）](https://support.apple.com/ja-jp/guide/ipad/ipad8f1f7a29/ipados)
+
+iPad・iPhone でも利用できるWebアプリ形式ですが、iOS・iPadOS 実機でのレビュー操作や認証は未検証です。インストール後はホーム画面から起動してログインしてください。
+
+## よくある質問
+
+**GitHub ログインがうまくいかない**
+
+ログイン画面の「その他のログイン方法」から、利用可能な場合はデバイスコードや Personal Access Token（PAT）でログインできます。
+
+**会社や Organization の PR が表示されない**
+
+設定の「Organization アクセスを管理」から GitHub 側の許可を確認し、PR 一覧を更新してください。Organization の設定によっては管理者の承認が必要です。
+
+**コードが外部のAIサービスに送られる？**
+
+差分のリスク検出は端末のブラウザ内で行います。PR の取得とレビュー送信には GitHub API を使用します。
+
+**オフラインで使える？**
+
+ログイン状態が残っている場合、端末に保存済みの PR は PR URL を直接指定して開けます。新しい PR の取得、未取得のファイルの読み込み、GitHub へのレビュー送信にはインターネット接続が必要です。
+
+## 用語
 
 | 用語 | 意味 |
 | --- | --- |
-| RVCode | 本 PR レビュー専用アプリの名前 |
-| Viewed 進捗 | PR の `headSha` 単位で管理されるファイル確認済み状態 |
-| リスクフラグ | 外部 LLM を使わず差分から決定的に検出する注意項目（テスト削除、`as any` / `@ts-ignore`、大規模差分、依存変更など） |
-| ノイズファイル | `package-lock.json` や `dist/*.min.js` などレビュー優先度の低い生成物・ロックファイル |
-| ワークベンチ配色 | エディタ背景だけでなく Activity Bar / Sidebar / Status Bar まで含めた VS Code 画面全体の配色 |
-| 通勤ナビバー | 画面右下に表示する `Prev/Next Hunk`・`Prev File`・`Viewed & Next` のワンタップ操作バー |
+| Viewed 進捗 | PR のファイルを確認済みにした割合。PR の更新に応じて管理される。 |
+| リスクフラグ | 差分から自動検出した注意項目。 |
+| ノイズファイル | ロックファイルや生成物など、レビュー対象から絞り込めるファイル。 |
+| ワークベンチ配色 | エディタとサイドバーなど、レビュー画面全体の配色。 |
+| 通勤ナビバー | 差分の移動や確認済み操作を行う画面下部の操作バー。 |
 
-## 主な機能
+## 開発・セルフホスティング
 
-- **VS Code 互換の差分ワークベンチ**: Activity Bar、開閉式サイドバー、エディタタブ、Side-by-Side / Unified 切替、行内ワード差分、折り返し（Wrap）、空白無視、コンテキスト展開、Status Bar
-- **Shiki v4 シンタックスハイライト**: TextMate 文法で旧側・新側の連続テキストをトークン化し、複数行コメントや文字列の色付け状態を維持
-- **VS Code テーマ網羅（76 種 + カスタム JSONC 取込）**:
-  - 公式 VS Code 標準 **17 テーマ**（`Dark+`、`Dark Modern`、`Light+`、`Light Modern`、`Dark High Contrast`、`Light High Contrast`、`Abyss`、`Kimbie Dark`、`Monokai`、`Monokai Dimmed`、`Quiet Light`、`Red`、`Solarized Dark`、`Solarized Light`、`Tomorrow Night Blue` など）
-  - Shiki 同梱 **59 テーマ**（`Tokyo Night`、`One Dark Pro`、`GitHub Dark/Light`、`Dracula`、`Nord`、`Catppuccin`、`Kanagawa` など）
-  - 任意の VS Code テーマ JSON / JSONC の貼り付け・ファイル取込
-- **AI 作成コード向けレビュー支援**: 生成物/ロックファイルのワンタップ非表示、テスト削除・型/Lint 回避・TODO・依存変更の自動検出、PR 概要での要約リスト
-- **GitHub ログイン & デモモード**:
-  - GitHub OAuth Web Flow（Node サーバー併設時、CSRF `state` 検証付き）
-  - GitHub OAuth Device Flow（Node サーバーの CORS プロキシ経由）
-  - Personal Access Token（PAT）ログイン（ブラウザから GitHub API へ直接接続）
-  - ログインなしで即試せる **デモモード**（TypeScript / Python / Rust のサンプル AI 作成 PR 3 本）
-- **Xiaomi Pad 7 / Android 対応 PWA**: 画面幅に応じた最適レイアウト（横向きタブレット: Side-by-Side、縦向きタブレット: ドロワー + Unified、スマホ: ボトムナビ + Unified）、オフラインキャッシュ、キーボードショートカット（`j` / `k` / `v` / `s` / `t` / `Ctrl+B` / `Esc`）
-
-## クイックスタート
-
-### 開発サーバー
-
-```bash
-npm install
-npm run dev
-```
-
-### 本番ビルド & 起動（OAuth / Device Flow プロキシ対応）
-
-```bash
-npm run build
-PORT=8787 npm start
-```
-
-ブラウザで `http://localhost:8787` を開きます。
-
-### GitHub OAuth の設定（任意）
-
-環境変数を設定して起動すると、Welcome 画面に OAuth / Device Flow ボタンが表示されます。
-
-```bash
-# Web Flow + Device Flow の両方を有効化
-export GITHUB_CLIENT_ID="your_oauth_app_client_id"
-export GITHUB_CLIENT_SECRET="your_oauth_app_client_secret"
-export GITHUB_OAUTH_CALLBACK_URL="http://localhost:8787/api/auth/github/callback"
-npm start
-```
-
-※ `GITHUB_CLIENT_ID` のみ設定した場合は Device Flow が有効になります。未設定でも PAT ログインとデモモードは利用できます。
-
-## Xiaomi Pad 7 / Android へのインストール（PWA）
-
-### Vercel で公開してパスキー / 2段階認証（GitHub OAuth）を使う（推奨）
-
-1. [Vercel](https://vercel.com/) でこのリポジトリを Import して一度 Deploy し、発行された本番 URL（`https://<your-app>.vercel.app`）を確認します。
-2. GitHub の **Settings → Developer settings → OAuth Apps → New OAuth App** でアプリを作成します。
-   - **Homepage URL**: `https://<your-app>.vercel.app`
-   - **Authorization callback URL**: `https://<your-app>.vercel.app/api/auth/github/callback`
-   - **Enable Device Flow** にチェック（`GITHUB_CLIENT_ID` 設定時はデバイスコードログインボタンが表示されるため）
-3. Vercel の **Settings → Environment Variables** に以下を設定し、**Redeploy** します（以後は `main` へ push するたびに自動更新）。
-   - `GITHUB_CLIENT_ID`（必須）
-   - `GITHUB_CLIENT_SECRET`（必須）
-   - `SESSION_SECRET`（任意・未設定または空文字時は `GITHUB_CLIENT_SECRET` から暗号化鍵を導出）
-4. Xiaomi Pad 7 / Android の Chrome で本番 URL を開き、メニューから **「ホーム画面に追加」** → **「GitHub でログイン」** をタップすると、GitHub 本体のパスキー / 2 段階認証でログインできます。（※ Vercel の Preview URL では Callback URL 不一致のため OAuth Web Flow は本番 URL のみ対応）
-
-### GitHub Pages で公開して使う（PAT のみ・サーバーレス静的配信）
-
-1. このリポジトリを GitHub の **Public** リポジトリとして push します。
-2. GitHub の **Settings → Pages → Source** で **`GitHub Actions`** を選択します。
-3. Actions タブで **`Deploy PWA to GitHub Pages`** を実行（初回 push で失敗している場合は Re-run）すると、`https://<user>.github.io/<repo>/` に PWA が公開されます（以後は `main` へ push するたびに自動更新）。
-4. Xiaomi Pad 7 / Android の Chrome で公開 URL を開き、メニューから **「ホーム画面に追加」** または **「アプリをインストール」** を選択します。
-5. ログイン画面のリンクから GitHub PAT を作成・コピーし、RVCode の入力欄へ貼り付けてログインします（トークンは端末ブラウザ内のみに保存され、GitHub API へ直接送信されます）。
-
-### ローカル / 独自サーバーで使う
-
-1. 同一 LAN または HTTPS で配信したアプリ URL を Android Chrome で開きます。
-2. メニューから **「ホーム画面に追加」** または **「アプリをインストール」** を選択します。
-3. スタンドアロンアプリとして起動でき、横向き（3:2）・縦向き（2:3）のどちらも快適に表示されます。
-
-## 開発・検証コマンド
-
-```bash
-npm run check      # 要件・仕様・変更記録・テスト対応の検査
-npm run verify     # workflow test / typecheck / vitest / build を一括実行
-npm run break      # 経緯コメント箇所を壊してテスト検知を確認
-npm run themes:sync # microsoft/vscode から標準 11 テーマを再取得
-```
+ローカル起動、GitHub OAuth の設定、Vercel・GitHub Pages への独自公開は [開発者向けガイド](docs/development.md) を参照してください。
 
 ## ライセンス
 
-[MIT License](LICENSE)。
+[MIT License](LICENSE)
 
-`src/themes/builtin/` に同梱している VS Code 標準テーマは [microsoft/vscode](https://github.com/microsoft/vscode)（MIT License）に由来します。
+同梱の VS Code 標準テーマは [microsoft/vscode](https://github.com/microsoft/vscode)（MIT License）に由来します。

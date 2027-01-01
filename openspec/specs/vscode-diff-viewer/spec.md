@@ -86,3 +86,12 @@ PC 大画面の VS Code レビュー画面を基準とした見やすい差分�
 - **WHEN** 全文データが利用可能なファイルを開き、`EditorTabBar` の「全体表示」ボタンを切り替える
 - **THEN** 既定でハンク外の未変更行も含めて表示し、切り替えると差分ハンク周辺のみ表示になる
 - **検証**: 自動 renders full file context by default and toggles diff only mode
+
+### Requirement: 新規・削除ファイルの全幅表示に余計な説明を出さない
+
+新規・削除ファイルの全幅差分はその表示方式を示す説明ラベルなしで MUST 描画する。（要件: C3）
+
+#### Scenario: 新規ファイルの全幅表示
+- **WHEN** 新規追加ファイルを開く
+- **THEN** 全幅単一ペインで表示し、「新規・全幅」「削除・全幅」の説明ラベルは表示しない
+- **検証**: 自動 renders added file in full width single pane even in split mode

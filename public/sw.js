@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rvcode-shell-v3';
+const CACHE_NAME = 'rvcode-shell-v4';
 const SHELL_RELATIVE_PATHS = [
   './',
   './index.html',
@@ -6,6 +6,8 @@ const SHELL_RELATIVE_PATHS = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
+  './icon-maskable-512.png',
+  './icon-180.png',
 ];
 
 // Service Worker のキャッシュ対象 URL を sw.js の配置先基準で解決する。
@@ -19,7 +21,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_URLS))
+      .then((cache) => cache.addAll(SHELL_URLS.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });

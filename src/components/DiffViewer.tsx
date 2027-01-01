@@ -388,11 +388,6 @@ export function DiffViewer({
           <span className="dc-stat-del">-{file.deletions}</span>
         </span>
         <span className="dc-diff-meta-dim dc-hide-compact">{languageDisplayLabel(lang)}</span>
-        {isSingleSideFile && (
-          <span className="dc-risk-pill is-info">
-            {file.status === 'added' ? '新規・全幅' : '削除・全幅'}
-          </span>
-        )}
         {fullFileLoading && <span className="dc-diff-meta-dim">全文読込中...</span>}
         {analysis?.risks.map((risk) => (
           <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>

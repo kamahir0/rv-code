@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/components/FileTreeSidebar.tsx",
+    "from": ") : isSearching || viewMode === 'flat' ? (",
+    "to": ") : viewMode === 'flat' ? (",
+    "test": "shows file search results regardless of collapsed folders",
+    "confirmed": "b54a11a68272"
+  }
+]

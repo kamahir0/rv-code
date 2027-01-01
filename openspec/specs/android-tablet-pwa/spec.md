@@ -61,3 +61,12 @@ Xiaomi Pad 7（11.2 インチ 3:2）を中心にあらゆる Android タブレ�
 - **WHEN** ハンクが 1 件のみのファイルを表示し、すべてのファイルを確認済みにして末尾ファイルにいる
 - **THEN** `前のハンクへ` と `次のハンクへ` が無効化され、主ボタンが `レビュー送信へ` に切り替わってレビュー送信モーダルを開く
 - **検証**: 自動 disables hunk buttons when only one hunk exists and switches final cta to submit review
+
+### Requirement: RVCodeのアプリアイコン
+
+PWAの通常アイコンとマスカブルアイコン、ブラウザのファビコン、アプリ内のブランドマークにはユーザー提供の吹き出しと追加・削除行の意匠を MUST 使用する。
+
+#### Scenario: マニフェストとオフラインシェルに必要なアイコンを含む
+- **WHEN** マニフェストと Service Worker のシェルキャッシュ対象を確認する
+- **THEN** 192px・512pxの通常アイコン、512pxのマスカブルアイコン、180pxのApple touch icon、SVGファビコンが適切な相対パスで参照またはキャッシュされ、新しいシェルのインストールでは HTTP キャッシュから再利用せず再取得する
+- **検証**: 自動 declares and caches the branded app icons with separate maskable artwork

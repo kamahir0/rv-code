@@ -8,6 +8,7 @@ function evaluateRealSw(swHref: string) {
   const swSource = readFileSync(resolve('public/sw.js'), 'utf8');
   const listeners = new Map<string, (event: unknown) => void>();
   let cachedUrls: string[] = [];
+  let cacheModes: RequestCache[] = [];
 
   const mockSelf = {
     location: new URL(swHref),
@@ -20,8 +21,9 @@ function evaluateRealSw(swHref: string) {
 
   const mockCaches = {
     open: async () => ({
-      addAll: async (urls: string[]) => {
-        cachedUrls = urls;
+      addAll: async (requests: Request[]) => {
+        cachedUrls = requests.map((request) => request.url);
+        cacheModes = requests.map((request) => request.cache);
       },
       put: async () => {},
     }),
@@ -34,6 +36,7 @@ function evaluateRealSw(swHref: string) {
     self: mockSelf,
     caches: mockCaches,
     URL,
+    Request,
     Response,
     fetch: async () => new Response('ok', { status: 200 }),
   });
@@ -49,6 +52,7 @@ function evaluateRealSw(swHref: string) {
   return {
     installPromise,
     getCachedUrls: () => cachedUrls,
+    getCacheModes: () => cacheModes,
   };
 }
 
@@ -63,6 +67,8 @@ describe('PWA subpath support for GitHub Pages', () => {
       'https://kamahir0.github.io/pr-reviewer/icon.svg',
       'https://kamahir0.github.io/pr-reviewer/icon-192.png',
       'https://kamahir0.github.io/pr-reviewer/icon-512.png',
+      'https://kamahir0.github.io/pr-reviewer/icon-maskable-512.png',
+      'https://kamahir0.github.io/pr-reviewer/icon-180.png',
     ]);
 
     const root = evaluateRealSw('http://localhost:8787/sw.js');
@@ -76,6 +82,37 @@ describe('PWA subpath support for GitHub Pages', () => {
     for (const icon of manifest.icons) {
       expect(icon.src.startsWith('./')).toBe(true);
     }
+  });
+
+  test('declares and caches the branded app icons with separate maskable artwork', async () => {
+    const manifest = JSON.parse(readFileSync(resolve('public/manifest.webmanifest'), 'utf8'));
+    expect(manifest.icons).toEqual([
+      { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: './icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ]);
+    const sw = evaluateRealSw('https://example.com/rv-code/sw.js');
+    await sw.installPromise;
+    expect(sw.getCacheModes()).toEqual(sw.getCachedUrls().map(() => 'reload'));
+    for (const icon of manifest.icons) {
+      const image = readFileSync(resolve('public', icon.src));
+      const [width, height] = icon.sizes.split('x').map(Number);
+      expect(image.subarray(1, 4).toString()).toBe('PNG');
+      expect(image.readUInt32BE(16)).toBe(width);
+      expect(image.readUInt32BE(20)).toBe(height);
+      if (icon.purpose === 'maskable') {
+        expect(image[25]).toBe(2); // Opaque RGB PNG
+      }
+      expect(sw.getCachedUrls()).toContain(new URL(icon.src, 'https://example.com/rv-code/').href);
+    }
+    const html = readFileSync(resolve('index.html'), 'utf8');
+    expect(html).toContain('href="%BASE_URL%icon.svg"');
+    expect(html).toContain('href="%BASE_URL%icon-180.png"');
+    const appleIcon = readFileSync(resolve('public/icon-180.png'));
+    expect(appleIcon.readUInt32BE(16)).toBe(180);
+    expect(appleIcon.readUInt32BE(20)).toBe(180);
+    expect(sw.getCachedUrls()).toContain('https://example.com/rv-code/icon.svg');
+    expect(sw.getCachedUrls()).toContain('https://example.com/rv-code/icon-180.png');
   });
 
   test('skips oauth server probe on static github pages host', () => {

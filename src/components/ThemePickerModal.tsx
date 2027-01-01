@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ThemeCatalogItem } from '../types/theme';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { IconCheck, IconClose, IconMoon, IconSun } from './Icons';
 
 type ThemeFilter = 'all' | 'builtin' | 'dark' | 'light' | 'hc' | 'custom';
@@ -49,15 +50,15 @@ export function ThemePickerModal({
   const [showImport, setShowImport] = useState(false);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useModalFocus(open);
 
   useEffect(() => {
     if (open) {
       setFocusedIndex(0);
       setImportError(null);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
+      if (instant) dialogRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
     }
-  }, [open]);
+  }, [open, instant, dialogRef]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,10 +82,11 @@ export function ThemePickerModal({
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
       return;
     }
-    if (showImport) return;
+    if (showImport || (e.target !== e.currentTarget && !(e.target instanceof HTMLInputElement && e.target.type === 'search'))) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setFocusedIndex((prev) => Math.min(filtered.length - 1, prev + 1));
@@ -125,15 +127,19 @@ export function ThemePickerModal({
   return (
     <div
       className={`dc-modal-backdrop ${instant ? 'is-instant' : ''}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="VS Code テーマを選択"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      onKeyDown={handleKeyDown}
     >
-      <div className="dc-modal">
+      <div
+        ref={dialogRef}
+        className="dc-modal"
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="VS Code テーマを選択"
+        onKeyDown={handleKeyDown}
+      >
         <div className="dc-modal-header">
           <h2>カラーテーマ ({themes.length})</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -163,12 +169,11 @@ export function ThemePickerModal({
 
         <div className="dc-modal-body">
           <input
-            ref={inputRef}
             type="search"
             className="dc-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="テーマを検索（例: Dark+, Light+, Tokyo Night, Monokai）"
+            placeholder="テーマを検索..."
             aria-label="テーマを検索"
           />
 

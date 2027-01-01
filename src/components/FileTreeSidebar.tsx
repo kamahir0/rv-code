@@ -8,7 +8,7 @@ import {
   toggleSelectedExtension,
   type TreeNode,
 } from '../lib/fileTree';
-import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconClose } from './Icons';
+import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconClose, IconSearch } from './Icons';
 
 export type FileFilterMode = 'all' | 'unreviewed' | 'flagged' | 'tests';
 
@@ -72,12 +72,30 @@ export function FileTreeSidebar({
 }: FileTreeSidebarProps) {
   const [filterMode, setFilterMode] = useState<FileFilterMode>('all');
   const [query, setQuery] = useState('');
-  const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(() => new Set());
+  const isSearching = query.trim().length > 0;
+  const [directoryOverrides, setDirectoryOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [extPanelOpen, setExtPanelOpen] = useState(false);
+  const filterPanelId = useId();
   const extPanelId = useId();
+  const fileListRef = useRef<HTMLDivElement | null>(null);
   const extTriggerRef = useRef<HTMLButtonElement | null>(null);
   const extPanelRef = useRef<HTMLDivElement | null>(null);
   const allCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  const filesByDirectory = useMemo(() => {
+    const paths = new Map<string, string[]>();
+    for (const file of files) {
+      let path = splitPath(file.filename).dir;
+      while (path) {
+        const filenames = paths.get(path) ?? [];
+        filenames.push(file.filename);
+        paths.set(path, filenames);
+        path = splitPath(path).dir;
+      }
+    }
+    return paths;
+  }, [files]);
 
   const viewedCount = files.filter((f) => viewedSet.has(f.filename)).length;
   const pct = files.length > 0 ? Math.round((viewedCount / files.length) * 100) : 0;
@@ -103,7 +121,7 @@ export function FileTreeSidebar({
   useEffect(() => {
     if (!extPanelOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) {
         e.stopPropagation();
         setExtPanelOpen(false);
         extTriggerRef.current?.focus();
@@ -146,9 +164,15 @@ export function FileTreeSidebar({
     });
   }, [afterExtFiles, analyses, filterMode, hideGenerated, query, viewedSet]);
 
+  useEffect(() => {
+    if (fileListRef.current) fileListRef.current.scrollTop = 0;
+  }, [query]);
+
   const nestedTree = useMemo(
-    () => buildNestedFileTree(filteredFiles, { compactFolders: true }),
-    [filteredFiles],
+    () => viewMode === 'tree' && !isSearching
+      ? buildNestedFileTree(filteredFiles, { compactFolders: true })
+      : [],
+    [filteredFiles, isSearching, viewMode],
   );
 
   const flaggedCount = useMemo(
@@ -160,13 +184,23 @@ export function FileTreeSidebar({
     [analyses, files],
   );
 
-  function toggleDir(path: string) {
-    setCollapsedDirs((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  function toggleDir(path: string, collapsed: boolean) {
+    setDirectoryOverrides((prev) => new Map(prev).set(path, !collapsed));
+  }
+
+  const activeFilterCount = Number(isSearching) + Number(filterMode !== 'all')
+    + Number(!isAllExtSelected) + Number(hideGenerated && generatedCount > 0);
+
+  function clearFilters() {
+    setFilterMode('all');
+    setQuery('');
+    onChangeSelectedExtensions([]);
+    if (hideGenerated) onToggleHideGenerated();
+  }
+
+  function toggleFilters() {
+    setExtPanelOpen(false);
+    setFiltersOpen((open) => !open);
   }
 
   function handleToggleExt(rawExt: string) {
@@ -189,7 +223,7 @@ export function FileTreeSidebar({
     return (
       <div
         key={file.filename}
-        className={`dc-file-row ${active ? 'is-active' : ''} ${viewed ? 'is-viewed' : ''}`}
+        className={`dc-file-row ${showDir ? 'is-flat' : 'is-tree'} ${active ? 'is-active' : ''} ${viewed ? 'is-viewed' : ''}`}
         style={{ paddingLeft: 10 + depth * 12 }}
         title={file.filename}
       >
@@ -236,10 +270,13 @@ export function FileTreeSidebar({
         return renderFileRow(node.file, false, depth);
       }
 
-      const collapsed = collapsedDirs.has(node.path);
-      const total = node.allFilenames.length;
-      const done = node.allFilenames.filter((f) => viewedSet.has(f)).length;
+      const filenames = filesByDirectory.get(node.path) ?? node.allFilenames;
+      const total = filenames.length;
+      const done = filenames.filter((f) => viewedSet.has(f)).length;
       const allViewed = total > 0 && done === total;
+      // 判定対象は絞り込み前の全ファイル。手動開閉があれば優先する。
+      // 経緯: compact-file-tree-and-settings / テスト: collapses fully viewed folders by default and allows reopening
+      const collapsed = directoryOverrides.get(node.path) ?? allViewed;
 
       return (
         <div key={`dir-${node.path}`}>
@@ -247,7 +284,7 @@ export function FileTreeSidebar({
             <button
               type="button"
               className="dc-folder-toggle-btn"
-              onClick={() => toggleDir(node.path)}
+              onClick={() => toggleDir(node.path, collapsed)}
               aria-expanded={!collapsed}
               title={node.path}
             >
@@ -260,10 +297,10 @@ export function FileTreeSidebar({
             <button
               type="button"
               className={`dc-viewed-btn dc-folder-viewed-btn ${allViewed ? 'is-viewed' : done > 0 ? 'is-partial' : ''}`}
-              onClick={() => onSetFilesViewed(node.allFilenames, !allViewed)}
+              onClick={() => onSetFilesViewed(filenames, !allViewed)}
               aria-label={`${node.path} フォルダを${allViewed ? '未確認に戻す' : '一括で確認済みにする'}`}
               aria-pressed={allViewed}
-              title={allViewed ? 'フォルダを未確認に戻す' : 'フォルダ内を一括確認済みにする'}
+              title={allViewed ? 'フォルダ内の全ファイルを未確認に戻す' : 'フォルダ内の全ファイルを確認済みにする'}
             >
               {allViewed ? <IconCheck size={13} /> : <IconCircle size={12} />}
             </button>
@@ -279,7 +316,7 @@ export function FileTreeSidebar({
       <div className="dc-sidebar-header">
         <span className="dc-sidebar-title">Changed Files</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {hasActivePr && (
+          {hasActivePr && !isSearching && (
             <button
               type="button"
               className="dc-chip"
@@ -312,11 +349,10 @@ export function FileTreeSidebar({
         </div>
       ) : (
         <>
-          <div className="dc-sidebar-controls">
+          <div className="dc-file-toolbar">
             <div className="dc-progress-wrap">
               <div className="dc-progress-label tabular-nums">
-                <span>レビュー進捗</span>
-                <span>
+                <span aria-label="レビュー進捗">
                   {viewedCount}/{files.length} ({pct}%)
                 </span>
               </div>
@@ -324,120 +360,145 @@ export function FileTreeSidebar({
                 <div className="dc-progress-fill" style={{ width: `${pct}%` }} />
               </div>
             </div>
-
-            <input
-              type="search"
-              className="dc-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ファイル名で検索..."
-              aria-label="ファイル名で検索"
-            />
-
-            <div className="dc-filter-segment" role="group" aria-label="ファイルフィルタ">
-              <button
-                type="button"
-                aria-pressed={filterMode === 'all'}
-                className={`dc-filter-seg-btn ${filterMode === 'all' ? 'is-active' : ''}`}
-                onClick={() => setFilterMode('all')}
-              >
-                すべて
-              </button>
-              <button
-                type="button"
-                aria-pressed={filterMode === 'unreviewed'}
-                className={`dc-filter-seg-btn ${filterMode === 'unreviewed' ? 'is-active' : ''}`}
-                onClick={() => setFilterMode('unreviewed')}
-              >
-                未確認
-              </button>
-              <button
-                type="button"
-                aria-pressed={filterMode === 'flagged'}
-                className={`dc-filter-seg-btn ${filterMode === 'flagged' ? 'is-active' : ''}`}
-                onClick={() => setFilterMode('flagged')}
-              >
-                リスク {flaggedCount}
-              </button>
-              <button
-                type="button"
-                aria-pressed={filterMode === 'tests'}
-                className={`dc-filter-seg-btn ${filterMode === 'tests' ? 'is-active' : ''}`}
-                onClick={() => setFilterMode('tests')}
-              >
-                テスト
-              </button>
-            </div>
-
-            <div className="dc-filter-refine">
-              {extCounts.length > 0 && (
-                <div className="dc-ext-dropdown-anchor">
-                  <button
-                    ref={extTriggerRef}
-                    type="button"
-                    className={`dc-ext-trigger ${!isAllExtSelected ? 'is-filtered' : ''}`}
-                    onClick={() => setExtPanelOpen((prev) => !prev)}
-                    aria-expanded={extPanelOpen}
-                    aria-controls={extPanelId}
-                    aria-label={`拡張子フィルタ: ${extSummaryLabel}`}
-                  >
-                    <span className="dc-ext-trigger-label">拡張子:</span>
-                    <span className="dc-ext-trigger-val">{extSummaryLabel}</span>
-                    <IconChevronDown size={12} className={`dc-chevron-down ${extPanelOpen ? 'is-open' : ''}`} />
-                  </button>
-
-                  {extPanelOpen && (
-                    <div
-                      id={extPanelId}
-                      ref={extPanelRef}
-                      className="dc-ext-checklist"
-                      role="region"
-                      aria-label="拡張子選択一覧"
-                    >
-                      <label className="dc-ext-check-item is-all">
-                        <input
-                          ref={allCheckboxRef}
-                          type="checkbox"
-                          checked={isAllExtSelected}
-                          onChange={() => onChangeSelectedExtensions([])}
-                        />
-                        <span className="dc-ext-check-name">All</span>
-                        <span className="dc-ext-check-count tabular-nums">{files.length}</span>
-                      </label>
-                      <div className="dc-ext-check-sep" role="separator" />
-                      {extCounts.map((item) => {
-                        const checked = selectedExtSet.has(item.ext);
-                        return (
-                          <label key={item.ext} className="dc-ext-check-item">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => handleToggleExt(item.ext)}
-                            />
-                            <span className="dc-ext-check-name">{item.ext}</span>
-                            <span className="dc-ext-check-count tabular-nums">{item.count}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {generatedCount > 0 && (
-                <label className="dc-hide-gen-check">
-                  <input
-                    type="checkbox"
-                    checked={hideGenerated}
-                    onChange={onToggleHideGenerated}
-                  />
-                  <span>生成物隠す ({visibleGeneratedCount})</span>
-                </label>
-              )}
-            </div>
+            <button
+              type="button"
+              className={`dc-file-filter-toggle ${activeFilterCount > 0 ? 'is-filtered' : ''}`}
+              aria-expanded={filtersOpen}
+              aria-controls={filterPanelId}
+              onClick={toggleFilters}
+            >
+              <IconSearch size={14} />
+              <span>絞り込み{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+              <IconChevronDown size={12} className={`dc-chevron-down ${filtersOpen ? 'is-open' : ''}`} />
+            </button>
           </div>
 
-          <div className="dc-sidebar-scroll">
+          {filtersOpen && (
+            <div className="dc-sidebar-controls" id={filterPanelId}>
+              <input
+                type="search"
+                className="dc-input"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="ファイル名・パスで検索..."
+                aria-label="ファイル名・パスで検索"
+              />
+
+              <div className="dc-filter-segment" role="group" aria-label="ファイルフィルタ">
+                <button
+                  type="button"
+                  aria-pressed={filterMode === 'all'}
+                  className={`dc-filter-seg-btn ${filterMode === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setFilterMode('all')}
+                >
+                  すべて
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === 'unreviewed'}
+                  className={`dc-filter-seg-btn ${filterMode === 'unreviewed' ? 'is-active' : ''}`}
+                  onClick={() => setFilterMode('unreviewed')}
+                >
+                  未確認
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === 'flagged'}
+                  className={`dc-filter-seg-btn ${filterMode === 'flagged' ? 'is-active' : ''}`}
+                  onClick={() => setFilterMode('flagged')}
+                >
+                  リスク {flaggedCount}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filterMode === 'tests'}
+                  className={`dc-filter-seg-btn ${filterMode === 'tests' ? 'is-active' : ''}`}
+                  onClick={() => setFilterMode('tests')}
+                >
+                  テスト
+                </button>
+              </div>
+
+              <div className="dc-filter-refine">
+                {extCounts.length > 0 && (
+                  <div className="dc-ext-dropdown-anchor">
+                    <button
+                      ref={extTriggerRef}
+                      type="button"
+                      className={`dc-ext-trigger ${!isAllExtSelected ? 'is-filtered' : ''}`}
+                      onClick={() => setExtPanelOpen((prev) => !prev)}
+                      aria-expanded={extPanelOpen}
+                      aria-controls={extPanelId}
+                      aria-label={`拡張子フィルタ: ${extSummaryLabel}`}
+                    >
+                      <span className="dc-ext-trigger-label">拡張子:</span>
+                      <span className="dc-ext-trigger-val">{extSummaryLabel}</span>
+                      <IconChevronDown size={12} className={`dc-chevron-down ${extPanelOpen ? 'is-open' : ''}`} />
+                    </button>
+
+                    {extPanelOpen && (
+                      <div
+                        id={extPanelId}
+                        ref={extPanelRef}
+                        className="dc-ext-checklist"
+                        role="region"
+                        aria-label="拡張子選択一覧"
+                      >
+                        <label className="dc-ext-check-item is-all">
+                          <input
+                            ref={allCheckboxRef}
+                            type="checkbox"
+                            checked={isAllExtSelected}
+                            onChange={() => onChangeSelectedExtensions([])}
+                          />
+                          <span className="dc-ext-check-name">All</span>
+                          <span className="dc-ext-check-count tabular-nums">{files.length}</span>
+                        </label>
+                        <div className="dc-ext-check-sep" role="separator" />
+                        {extCounts.map((item) => {
+                          const checked = selectedExtSet.has(item.ext);
+                          return (
+                            <label key={item.ext} className="dc-ext-check-item">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleToggleExt(item.ext)}
+                              />
+                              <span className="dc-ext-check-name">{item.ext}</span>
+                              <span className="dc-ext-check-count tabular-nums">{item.count}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {generatedCount > 0 && (
+                  <label className="dc-hide-gen-check">
+                    <input
+                      type="checkbox"
+                      checked={hideGenerated}
+                      onChange={onToggleHideGenerated}
+                    />
+                    <span>生成物隠す ({visibleGeneratedCount})</span>
+                  </label>
+                )}
+              </div>
+              {activeFilterCount > 0 && filteredFiles.length > 0 && (
+                <button type="button" className="dc-filter-clear" onClick={clearFilters}>
+                  フィルタを解除
+                </button>
+              )}
+            </div>
+          )}
+
+          {activeFilterCount > 0 && (
+            <div className="dc-file-search-status" role="status">
+              {isSearching ? '検索結果' : '表示'} {filteredFiles.length}件
+            </div>
+          )}
+          <div className="dc-sidebar-scroll" ref={fileListRef}>
             {files.length === 0 ? (
               <div className="dc-empty-state">変更ファイルはありません。</div>
             ) : filteredFiles.length === 0 ? (
@@ -446,16 +507,14 @@ export function FileTreeSidebar({
                 <button
                   type="button"
                   className="dc-btn-secondary"
-                  onClick={() => {
-                    setFilterMode('all');
-                    setQuery('');
-                    onChangeSelectedExtensions([]);
-                  }}
+                  onClick={clearFilters}
                 >
                   フィルタを解除
                 </button>
               </div>
-            ) : viewMode === 'flat' ? (
+            // 検索中は閉じたフォルダに結果が隠れないよう、パス付き一覧を表示する。
+            // 経緯: fix-file-search-visibility / テスト: shows file search results regardless of collapsed folders
+            ) : isSearching || viewMode === 'flat' ? (
               filteredFiles.map((file) => renderFileRow(file, true, 0))
             ) : (
               renderTreeNodes(nestedTree, 0)

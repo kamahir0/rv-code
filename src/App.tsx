@@ -56,7 +56,7 @@ import { FileTreeSidebar } from './components/FileTreeSidebar';
 import { PrListSidebar } from './components/PrListSidebar';
 import { PrOverview } from './components/PrOverview';
 import { ReviewSubmitModal } from './components/ReviewSubmitModal';
-import { SettingsSidebar } from './components/SettingsSidebar';
+import { SettingsModal } from './components/SettingsModal';
 import { ThemePickerModal } from './components/ThemePickerModal';
 import { TitleBar } from './components/TitleBar';
 
@@ -128,6 +128,7 @@ export function App() {
   const [selectedExtensions, setSelectedExtensions] = useState<string[]>([]);
 
   const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [themePickerInstant, setThemePickerInstant] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<{ line: number; side: 'LEFT' | 'RIGHT'; token: number } | null>(null);
@@ -427,6 +428,7 @@ export function App() {
     } catch {
       // Ignore if running statically
     }
+    setSettingsOpen(false);
     performLogoutCleanup();
     setSession(null);
     setActivePr(null);
@@ -812,7 +814,7 @@ export function App() {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !themePickerOpen && !settingsOpen && !reviewModalOpen) {
         e.preventDefault();
         if (session) setSidebarOpen((prev) => !prev);
         return;
@@ -820,13 +822,14 @@ export function App() {
 
       if (e.key === 'Escape') {
         if (themePickerOpen) setThemePickerOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
         else if (reviewModalOpen) setReviewModalOpen(false);
         else if (isDrawer && sidebarOpen) setSidebarOpen(false);
         return;
       }
 
       if (inEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (reviewModalOpen) return;
+      if (reviewModalOpen || settingsOpen) return;
 
       if (e.key === 't') {
         e.preventDefault();
@@ -860,6 +863,7 @@ export function App() {
     reviewModalOpen,
     session,
     sidebarOpen,
+    settingsOpen,
     themePickerOpen,
   ]);
 
@@ -987,6 +991,7 @@ export function App() {
             draftCount={drafts.length}
             isPhone={false}
             onSelectTab={handleSelectSidebarTab}
+            onOpenSettings={() => setSettingsOpen(true)}
             onOpenThemePicker={() => {
               setThemePickerInstant(false);
               setThemePickerOpen(true);
@@ -1070,30 +1075,6 @@ export function App() {
                 onDeleteDraft={handleDeleteDraft}
                 onOpenReviewModal={() => setReviewModalOpen(true)}
                 onOpenPrList={() => setSidebarTab('prs')}
-                onCloseDrawer={() => setSidebarOpen(false)}
-              />
-            )}
-            {sidebarTab === 'settings' && (
-              <SettingsSidebar
-                session={session}
-                oauthClientId={serverConfig.oauthClientId ?? null}
-                preferences={preferences}
-                effectiveWordWrap={effectiveWordWrap}
-                activeThemeName={activeTheme.name}
-                cachedPrCount={cachedPrCount}
-                isDrawer={isDrawer}
-                onChangePreferences={updatePreferences}
-                onOpenThemePicker={() => {
-                  setThemePickerInstant(false);
-                  setThemePickerOpen(true);
-                }}
-                onToggleDayNight={toggleDayNight}
-                onClearCache={() => {
-                  clearCachedPrs();
-                  setCachedPrCount(0);
-                  showToast('オフラインキャッシュを削除しました');
-                }}
-                onLogout={() => void handleLogout()}
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
             )}
@@ -1264,12 +1245,36 @@ export function App() {
           draftCount={drafts.length}
           isPhone={true}
           onSelectTab={handleSelectSidebarTab}
+          onOpenSettings={() => setSettingsOpen(true)}
           onOpenThemePicker={() => {
             setThemePickerInstant(false);
             setThemePickerOpen(true);
           }}
         />
       )}
+
+      <SettingsModal
+        open={settingsOpen && !themePickerOpen}
+        session={session}
+        oauthClientId={serverConfig.oauthClientId ?? null}
+        preferences={preferences}
+        effectiveWordWrap={effectiveWordWrap}
+        activeThemeName={activeTheme.name}
+        cachedPrCount={cachedPrCount}
+        onChangePreferences={updatePreferences}
+        onOpenThemePicker={() => {
+          setThemePickerInstant(false);
+          setThemePickerOpen(true);
+        }}
+        onToggleDayNight={toggleDayNight}
+        onClearCache={() => {
+          clearCachedPrs();
+          setCachedPrCount(0);
+          showToast('オフラインキャッシュを削除しました');
+        }}
+        onLogout={() => void handleLogout()}
+        onClose={() => setSettingsOpen(false)}
+      />
 
       <ThemePickerModal
         open={themePickerOpen}

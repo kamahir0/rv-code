@@ -1,0 +1,16 @@
+[
+  {
+    "file": "src/components/FileTreeSidebar.tsx",
+    "from": "const collapsed = directoryOverrides.get(node.path) ?? allViewed;",
+    "to": "const collapsed = directoryOverrides.get(node.path) ?? false;",
+    "test": "collapses fully viewed folders by default and allows reopening",
+    "confirmed": "c300c15819c2"
+  },
+  {
+    "file": "src/components/FileTreeSidebar.tsx",
+    "from": ") : isSearching || viewMode === 'flat' ? (",
+    "to": ") : viewMode === 'flat' ? (",
+    "test": "shows file search results regardless of collapsed folders",
+    "confirmed": "b54a11a68272"
+  }
+]

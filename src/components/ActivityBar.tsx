@@ -6,7 +6,7 @@ import {
   IconTheme,
 } from './Icons';
 
-export type SidebarTab = 'prs' | 'files' | 'comments' | 'settings';
+export type SidebarTab = 'prs' | 'files' | 'comments';
 
 interface ActivityBarProps {
   activeTab: SidebarTab;
@@ -17,6 +17,7 @@ interface ActivityBarProps {
   isPhone: boolean;
   onSelectTab: (tab: SidebarTab) => void;
   onOpenThemePicker: () => void;
+  onOpenSettings: () => void;
 }
 
 export function ActivityBar({
@@ -28,6 +29,7 @@ export function ActivityBar({
   isPhone,
   onSelectTab,
   onOpenThemePicker,
+  onOpenSettings,
 }: ActivityBarProps) {
   if (isPhone) {
     return (
@@ -72,8 +74,9 @@ export function ActivityBar({
         </button>
         <button
           type="button"
-          className={`dc-bottom-nav-btn ${sidebarOpen && activeTab === 'settings' ? 'is-active' : ''}`}
-          onClick={() => onSelectTab('settings')}
+          className="dc-bottom-nav-btn"
+          onClick={onOpenSettings}
+          aria-haspopup="dialog"
         >
           <IconSettings size={19} />
           <span>設定</span>
@@ -128,8 +131,9 @@ export function ActivityBar({
         </button>
         <button
           type="button"
-          className={`dc-activity-btn ${sidebarOpen && activeTab === 'settings' ? 'is-active' : ''}`}
-          onClick={() => onSelectTab('settings')}
+          className="dc-activity-btn"
+          onClick={onOpenSettings}
+          aria-haspopup="dialog"
           aria-label="設定とアカウント"
           title="設定とアカウント"
         >

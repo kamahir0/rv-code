@@ -107,6 +107,6 @@ Welcome 画面は `/api/auth/config` が示す認証機能に応じて主操作 
 - **検証**: 自動 returns public oauth client id in auth config without secrets
 
 #### Scenario: OAuth ログイン中の Settings サイドバーに Organization アクセス管理リンクを表示する
-- **WHEN** OAuth セッションでログイン中に Settings サイドバーを開く
+- **WHEN** OAuth セッションでログイン中に 設定モーダルを開く
 - **THEN** 「アカウント」欄に `https://github.com/settings/connections/applications/<CLIENT_ID>` への外部リンク「Organization アクセスを管理」が表示され、Device Flow 時で `oauthClientId` 未取得の場合は `https://github.com/settings/applications` へフォールバックし、PAT・デモモードでは表示されない
 - **検証**: 自動 shows github organization access link in settings for oauth session

@@ -1,0 +1,9 @@
+[
+  {
+    "file": "public/sw.js",
+    "from": "const SHELL_URLS = SHELL_RELATIVE_PATHS.map((rel) => new URL(rel, self.location.href).toString());",
+    "to": "const SHELL_URLS = SHELL_RELATIVE_PATHS.map((rel) => new URL(rel, self.location.origin).toString());",
+    "test": "resolves service worker shell urls relative to subpath scope",
+    "confirmed": "6bbbcb1b5056"
+  }
+]
