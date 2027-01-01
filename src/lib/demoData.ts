@@ -25,7 +25,7 @@ export const DEMO_PRS: PrDetail[] = [
   {
     id: 1001,
     owner: 'kamahir0',
-    repo: 'diffcode-demo',
+    repo: 'rvcode-demo',
     number: 142,
     title: 'feat: add retry queue and token refresh to sync worker',
     state: 'open',
@@ -34,7 +34,7 @@ export const DEMO_PRS: PrDetail[] = [
     author: AI_AGENT_USER,
     createdAt: '2026-12-31T14:20:00Z',
     updatedAt: '2026-12-31T16:45:00Z',
-    htmlUrl: 'https://github.com/kamahir0/diffcode-demo/pull/142',
+    htmlUrl: 'https://github.com/kamahir0/rvcode-demo/pull/142',
     labels: [
       { name: 'ai-generated', color: '0e8a16' },
       { name: 'needs-review', color: 'fbca04' },
@@ -56,21 +56,21 @@ export const DEMO_PRS: PrDetail[] = [
         message: 'feat(worker): add exponential backoff retry queue',
         authorName: 'Codex Agent',
         date: '2026-12-31T14:22:00Z',
-        htmlUrl: 'https://github.com/kamahir0/diffcode-demo/commit/4c21e0a',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/4c21e0a',
       },
       {
         sha: '7d88b1234567890abcdef1234567890abcdef123',
         message: 'feat(auth): coalesce concurrent token refresh calls',
         authorName: 'Codex Agent',
         date: '2026-12-31T15:10:00Z',
-        htmlUrl: 'https://github.com/kamahir0/diffcode-demo/commit/7d88b12',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/7d88b12',
       },
       {
         sha: 'a8f3d21c90b4e7f2a1d88c30f12b9a4412345678',
         message: 'test: update retry queue tests and lockfile',
         authorName: 'Codex Agent',
         date: '2026-12-31T16:40:00Z',
-        htmlUrl: 'https://github.com/kamahir0/diffcode-demo/commit/a8f3d21',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/commit/a8f3d21',
       },
     ],
     checkRuns: [
@@ -84,7 +84,7 @@ export const DEMO_PRS: PrDetail[] = [
         id: 201,
         user: TEAMMATE_USER,
         createdAt: '2026-12-31T16:50:00Z',
-        htmlUrl: 'https://github.com/kamahir0/diffcode-demo/pull/142#issuecomment-201',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/pull/142#issuecomment-201',
         body: 'ESLint が `tokenRefresh.ts` の `no-explicit-any` で落ちているようです。出先で余裕があるときに確認お願いします！',
       },
     ],
@@ -97,7 +97,7 @@ export const DEMO_PRS: PrDetail[] = [
         user: TEAMMATE_USER,
         createdAt: '2026-12-31T16:55:00Z',
         updatedAt: '2026-12-31T16:55:00Z',
-        htmlUrl: 'https://github.com/kamahir0/diffcode-demo/pull/142#discussion_r301',
+        htmlUrl: 'https://github.com/kamahir0/rvcode-demo/pull/142#discussion_r301',
         body: 'ジッター（±20% 程度の揺らぎ）を入れると、複数タブが同時に復帰したときのスパイクを避けられそうです。',
       },
     ],
@@ -560,7 +560,7 @@ export const DEMO_PRS: PrDetail[] = [
 ];
 
 export const DEMO_FULL_FILES: Record<string, string> = {
-  'kamahir0/diffcode-demo#142:src/worker/syncQueue.ts': `/**
+  'kamahir0/rvcode-demo#142:src/worker/syncQueue.ts': `/**
  * Background sync queue for offline PR review actions.
  * Retries transient failures using bounded exponential backoff.
  */

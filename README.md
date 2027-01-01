@@ -1,4 +1,4 @@
-# DiffCode — PR レビュー専用アプリ
+# RVCode — PR レビュー専用アプリ
 
 AI に作らせたコードの Pull Request を、外出先・移動中の **Xiaomi Pad 7（Android タブレット）** や一般の Android 端末でも、PC の VS Code に近い見やすさ・読みやすさでレビューするための PWA アプリです。
 
@@ -8,7 +8,7 @@ AI に作らせたコードの Pull Request を、外出先・移動中の **Xia
 
 | 用語 | 意味 |
 | --- | --- |
-| DiffCode | 本 PR レビュー専用アプリの名前 |
+| RVCode | 本 PR レビュー専用アプリの名前 |
 | Viewed 進捗 | PR の `headSha` 単位で管理されるファイル確認済み状態 |
 | リスクフラグ | 外部 LLM を使わず差分から決定的に検出する注意項目（テスト削除、`as any` / `@ts-ignore`、大規模差分、依存変更など） |
 | ノイズファイル | `package-lock.json` や `dist/*.min.js` などレビュー優先度の低い生成物・ロックファイル |
@@ -84,7 +84,7 @@ npm start
 2. GitHub の **Settings → Pages → Source** で **`GitHub Actions`** を選択します。
 3. Actions タブで **`Deploy PWA to GitHub Pages`** を実行（初回 push で失敗している場合は Re-run）すると、`https://<user>.github.io/<repo>/` に PWA が公開されます（以後は `main` へ push するたびに自動更新）。
 4. Xiaomi Pad 7 / Android の Chrome で公開 URL を開き、メニューから **「ホーム画面に追加」** または **「アプリをインストール」** を選択します。
-5. ログイン画面のリンクから GitHub PAT を作成・コピーし、DiffCode の入力欄へ貼り付けてログインします（トークンは端末ブラウザ内のみに保存され、GitHub API へ直接送信されます）。
+5. ログイン画面のリンクから GitHub PAT を作成・コピーし、RVCode の入力欄へ貼り付けてログインします（トークンは端末ブラウザ内のみに保存され、GitHub API へ直接送信されます）。
 
 ### ローカル / 独自サーバーで使う
 

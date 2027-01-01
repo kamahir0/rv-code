@@ -101,6 +101,6 @@ if (isMain) {
   const host = process.env.HOST ?? '0.0.0.0';
   const server = createAppServer();
   server.listen(port, host, () => {
-    console.log(`DiffCode server listening on http://localhost:${port}`);
+    console.log(`RVCode server listening on http://localhost:${port}`);
   });
 }

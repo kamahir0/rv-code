@@ -1,6 +1,6 @@
 {
-  "name": "DiffCode — PR Reviewer",
-  "short_name": "DiffCode",
+  "name": "RVCode — PR Reviewer",
+  "short_name": "RVCode",
   "description": "VS Code-grade PR review workbench for Xiaomi Pad 7 and Android devices",
   "start_url": "./",
   "scope": "./",

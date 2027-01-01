@@ -1,4 +1,4 @@
-# DiffCode — DESIGN.md
+# RVCode — DESIGN.md
 
 ## 1. タスク中心 UX 設計
 

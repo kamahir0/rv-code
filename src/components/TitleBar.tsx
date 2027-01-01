@@ -49,7 +49,7 @@ export function TitleBar({
         </button>
         <span className="dc-brand">
           <IconDiffLogo size={18} />
-          <span className={isPhone && activePr ? 'dc-sr-only' : ''}>DiffCode</span>
+          <span className={isPhone && activePr ? 'dc-sr-only' : ''}>RVCode</span>
         </span>
       </div>
 

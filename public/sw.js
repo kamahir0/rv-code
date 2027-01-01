@@ -1,4 +1,4 @@
-const CACHE_NAME = 'diffcode-shell-v2';
+const CACHE_NAME = 'rvcode-shell-v3';
 const SHELL_RELATIVE_PATHS = [
   './',
   './index.html',

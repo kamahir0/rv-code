@@ -214,7 +214,7 @@ export function AuthPanel({
             <IconExternal size={11} />
           </a>
           <a
-            href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=DiffCode%20PR%20Reviewer"
+            href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=RVCode%20PR%20Reviewer"
             target="_blank"
             rel="noreferrer"
             className="dc-pat-link"
@@ -308,7 +308,7 @@ export function AuthPanel({
       <div className="dc-welcome-head">
         <div className="dc-welcome-brand">
           <IconDiffLogo size={28} />
-          <h1 className="dc-welcome-title">DiffCode</h1>
+          <h1 className="dc-welcome-title">RVCode</h1>
         </div>
         <p className="dc-welcome-sub">
           AI が作った Pull Request を、Xiaomi Pad 7 や Android 端末でも PC の VS Code と同じ配色・視認性でレビューするための専用ワークベンチ。

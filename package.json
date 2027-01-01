@@ -1,4 +1,5 @@
 {
+  "name": "rv-code",
   "private": true,
   "license": "MIT",
   "type": "module",
