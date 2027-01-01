@@ -21,17 +21,17 @@ import { highlightCodeLines } from '../lib/highlighter';
 import { detectLanguage, languageDisplayLabel } from '../lib/langMap';
 import { InlineCommentThread } from './InlineCommentThread';
 import { OverviewRuler } from './OverviewRuler';
-import { IconCheck, IconWarning, IconWrap } from './Icons';
+import { IconWarning } from './Icons';
 
 interface DiffViewerProps {
   file: PrFile;
   analysis?: FileAnalysis;
   theme: ThemeCatalogItem;
   diffMode: DiffMode;
+  isPhone?: boolean;
   fullFileDiff: boolean;
   wordWrap: boolean;
   ignoreWhitespace: boolean;
-  viewed: boolean;
   reviewComments: ReviewComment[];
   drafts: PendingDraftComment[];
   draftScopeKey: string;
@@ -41,10 +41,6 @@ interface DiffViewerProps {
   jumpTarget: { line: number; side: 'LEFT' | 'RIGHT'; token: number } | null;
   canExpandContext: boolean;
   onLoadFullFile: () => Promise<string>;
-  onToggleViewed: () => void;
-  onToggleFullFileDiff: () => void;
-  onToggleWordWrap: () => void;
-  onToggleIgnoreWhitespace: () => void;
   onAddDraft: (line: number, side: 'LEFT' | 'RIGHT', body: string) => void;
   onDeleteDraft: (id: string) => void;
   onHunkCountChange?: (count: number) => void;
@@ -140,10 +136,10 @@ export function DiffViewer({
   analysis,
   theme,
   diffMode,
+  isPhone = false,
   fullFileDiff,
   wordWrap,
   ignoreWhitespace,
-  viewed,
   reviewComments,
   drafts,
   draftScopeKey,
@@ -153,10 +149,6 @@ export function DiffViewer({
   jumpTarget,
   canExpandContext,
   onLoadFullFile,
-  onToggleViewed,
-  onToggleFullFileDiff,
-  onToggleWordWrap,
-  onToggleIgnoreWhitespace,
   onAddDraft,
   onDeleteDraft,
   onHunkCountChange,
@@ -167,8 +159,6 @@ export function DiffViewer({
 
   const [fullFileContent, setFullFileContent] = useState<string | null>(null);
   const [fullFileLoading, setFullFileLoading] = useState(false);
-  const [headerHeight, setHeaderHeight] = useState(54);
-  const headerRef = useRef<HTMLDivElement | null>(null);
   const [composerAt, setComposerAt] = useState<{ line: number; side: 'LEFT' | 'RIGHT' } | null>(
     null,
   );
@@ -186,16 +176,6 @@ export function DiffViewer({
     setComposerAt(null);
     setFullFileContent(null);
   }, [file.filename, file.sha]);
-
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setHeaderHeight(Math.round(el.getBoundingClientRect().height));
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   // Automatically load full file content when full-file diff mode is enabled (VS Code parity).
   useEffect(() => {
@@ -397,81 +377,29 @@ export function DiffViewer({
   }
 
   return (
-    <div
-      className="dc-diff-wrapper"
-      ref={rootRef}
-      style={{ '--dc-diff-header-h': `${headerHeight}px` } as React.CSSProperties}
-    >
-      <div className="dc-diff-header" ref={headerRef}>
-        <div className="dc-diff-file-info">
-          <span className="dc-diff-filepath">{file.filename}</span>
-          {file.previousFilename && (
-            <span style={{ fontSize: 11.5, color: 'var(--vsc-description-fg)' }}>
-              ← {file.previousFilename}
-            </span>
-          )}
-          <span className="dc-diff-stats tabular-nums">
-            <span className="dc-stat-add">+{file.additions}</span>
-            <span className="dc-stat-del">-{file.deletions}</span>
+    <div className="dc-diff-wrapper" ref={rootRef}>
+      <div className="dc-diff-breadcrumb">
+        <span className="dc-diff-filepath">{file.filename}</span>
+        {file.previousFilename && (
+          <span className="dc-diff-meta-dim">← {file.previousFilename}</span>
+        )}
+        <span className="dc-diff-stats tabular-nums">
+          <span className="dc-stat-add">+{file.additions}</span>
+          <span className="dc-stat-del">-{file.deletions}</span>
+        </span>
+        <span className="dc-diff-meta-dim dc-hide-compact">{languageDisplayLabel(lang)}</span>
+        {isSingleSideFile && (
+          <span className="dc-risk-pill is-info">
+            {file.status === 'added' ? '新規・全幅' : '削除・全幅'}
           </span>
-          <span className="dc-hide-compact" style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>
-            {languageDisplayLabel(lang)}
+        )}
+        {fullFileLoading && <span className="dc-diff-meta-dim">全文読込中...</span>}
+        {analysis?.risks.map((risk) => (
+          <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>
+            <IconWarning size={11} />
+            <span>{risk.label}</span>
           </span>
-          {isSingleSideFile && (
-            <span className="dc-risk-pill is-info">
-              {file.status === 'added' ? '新規・全幅' : '削除・全幅'}
-            </span>
-          )}
-          {fullFileLoading && (
-            <span style={{ fontSize: 11, color: 'var(--vsc-description-fg)' }}>全文読込中...</span>
-          )}
-          {analysis?.risks.map((risk) => (
-            <span key={risk.kind} className={`dc-risk-pill is-${risk.severity}`} title={risk.detail}>
-              <IconWarning size={11} />
-              <span>{risk.label}</span>
-            </span>
-          ))}
-        </div>
-
-        <div className="dc-diff-actions">
-          {!isSingleSideFile && canExpandContext && !file.isBinary && (
-            <button
-              type="button"
-              className={`dc-diff-toggle ${fullFileDiff ? 'is-active' : ''}`}
-              onClick={onToggleFullFileDiff}
-              aria-pressed={fullFileDiff}
-              title="ファイル全体表示 / 差分ハンクのみ表示を切替"
-            >
-              <span>{fullFileDiff ? '全体表示' : '差分のみ'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className={`dc-diff-toggle ${wordWrap ? 'is-active' : ''}`}
-            onClick={onToggleWordWrap}
-            aria-pressed={wordWrap}
-          >
-            <IconWrap size={13} />
-            <span>Wrap</span>
-          </button>
-          <button
-            type="button"
-            className={`dc-diff-toggle ${ignoreWhitespace ? 'is-active' : ''}`}
-            onClick={onToggleIgnoreWhitespace}
-            aria-pressed={ignoreWhitespace}
-          >
-            <span>空白無視</span>
-          </button>
-          <button
-            type="button"
-            className={`dc-diff-toggle ${viewed ? 'is-viewed' : ''}`}
-            onClick={onToggleViewed}
-            aria-pressed={viewed}
-          >
-            <IconCheck size={13} />
-            <span>{viewed ? '確認済み' : '確認済みにする'}</span>
-          </button>
-        </div>
+        ))}
       </div>
 
       {file.isBinary ? (
@@ -713,7 +641,7 @@ export function DiffViewer({
                 ) : unifiedRows ? (
                   <table className={`dc-diff-table is-unified ${wordWrap ? '' : 'is-nowrap'}`}>
                     <colgroup>
-                      <col className="dc-unified-col-num" />
+                      {!isPhone && <col className="dc-unified-col-num" />}
                       <col className="dc-unified-col-num" />
                       <col className="dc-unified-col-sign" />
                       <col />
@@ -728,6 +656,7 @@ export function DiffViewer({
                             : undefined;
                         const side: 'LEFT' | 'RIGHT' = row.kind === 'del' ? 'LEFT' : 'RIGHT';
                         const commentLine = row.kind === 'del' ? row.oldLine : row.newLine;
+                        const colSpan = isPhone ? 3 : 4;
                         return (
                           <Fragment key={row.key}>
                             <tr
@@ -744,37 +673,65 @@ export function DiffViewer({
                                   : undefined
                               }
                             >
-                              <td
-                                className={`dc-gutter is-unified ${row.kind === 'del' ? 'is-del' : ''}`}
-                                data-old-line={row.oldLine ?? undefined}
-                                onClick={() =>
-                                  commentLine !== null && toggleComposer(commentLine, side)
-                                }
-                              >
-                                {row.oldLine ?? ''}
-                              </td>
-                              <td
-                                className={`dc-gutter is-unified ${row.kind === 'add' ? 'is-add' : ''}`}
-                                data-new-line={row.newLine ?? undefined}
-                                onClick={() =>
-                                  commentLine !== null && toggleComposer(commentLine, side)
-                                }
-                              >
-                                {commentLine !== null && (
-                                  <button
-                                    type="button"
-                                    className="dc-gutter-add-btn"
-                                    aria-label={`行 ${commentLine} にコメント`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toggleComposer(commentLine, side);
-                                    }}
+                              {isPhone ? (
+                                <td
+                                  className={`dc-gutter is-unified ${row.kind === 'del' ? 'is-del' : row.kind === 'add' ? 'is-add' : ''}`}
+                                  data-old-line={row.oldLine ?? undefined}
+                                  data-new-line={row.newLine ?? undefined}
+                                  onClick={() =>
+                                    commentLine !== null && toggleComposer(commentLine, side)
+                                  }
+                                >
+                                  {commentLine !== null && (
+                                    <button
+                                      type="button"
+                                      className="dc-gutter-add-btn"
+                                      aria-label={`行 ${commentLine} にコメント`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleComposer(commentLine, side);
+                                      }}
+                                    >
+                                      +
+                                    </button>
+                                  )}
+                                  {commentLine ?? ''}
+                                </td>
+                              ) : (
+                                <>
+                                  <td
+                                    className={`dc-gutter is-unified ${row.kind === 'del' ? 'is-del' : ''}`}
+                                    data-old-line={row.oldLine ?? undefined}
+                                    onClick={() =>
+                                      commentLine !== null && toggleComposer(commentLine, side)
+                                    }
                                   >
-                                    +
-                                  </button>
-                                )}
-                                {row.newLine ?? ''}
-                              </td>
+                                    {row.oldLine ?? ''}
+                                  </td>
+                                  <td
+                                    className={`dc-gutter is-unified ${row.kind === 'add' ? 'is-add' : ''}`}
+                                    data-new-line={row.newLine ?? undefined}
+                                    onClick={() =>
+                                      commentLine !== null && toggleComposer(commentLine, side)
+                                    }
+                                  >
+                                    {commentLine !== null && (
+                                      <button
+                                        type="button"
+                                        className="dc-gutter-add-btn"
+                                        aria-label={`行 ${commentLine} にコメント`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          toggleComposer(commentLine, side);
+                                        }}
+                                      >
+                                        +
+                                      </button>
+                                    )}
+                                    {row.newLine ?? ''}
+                                  </td>
+                                </>
+                              )}
                               <td className="dc-sign-cell">
                                 {row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' '}
                               </td>
@@ -791,8 +748,8 @@ export function DiffViewer({
                               </td>
                             </tr>
                             {row.kind === 'context' &&
-                              renderThreadIfNeeded(row.oldLine, 'LEFT', row.content, 4)}
-                            {renderThreadIfNeeded(commentLine, side, row.content, 4)}
+                              renderThreadIfNeeded(row.oldLine, 'LEFT', row.content, colSpan)}
+                            {renderThreadIfNeeded(commentLine, side, row.content, colSpan)}
                           </Fragment>
                         );
                       })}

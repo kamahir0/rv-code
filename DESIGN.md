@@ -36,13 +36,19 @@
   - ホバーは `@media (hover: hover) and (pointer: fine)` に限定（タッチ端末の残留ホバー防止）
   - キーボード操作の切替は無アニメーション、`prefers-reduced-motion: reduce` 準拠
 
-## 3. レスポンシブ構成
+## 3. レスポンシブ構成・クローム予算（フッター廃止）
 
-| ブレークポイント | 対象例 | ナビゲーション | サイドバー | 既定差分モード |
+固定クロームは **上部 2 段以内・下部 1 段（フッター廃止）** に抑え、コード閲覧領域の縦幅を最大化する。
+
+| ブレークポイント | 対象例 | 固定クローム構成（合計） | サイドバー | 既定差分モード |
 | --- | --- | --- | --- | --- |
-| `>= 1024px` (`desktop`) | Xiaomi Pad 7 横向き・PC | 左 46px Activity Bar + 下 26px Status Bar | 固定 284px（開閉可） | Side-by-Side |
-| `700px–1023px` (`tablet-portrait`) | Xiaomi Pad 7 縦向き | 左 44px Activity Bar + 下 26px Status Bar | スライドドロワー | Unified |
-| `< 700px` (`phone`) | Android スマホ | 上 48px Top Bar + 下 56px Bottom Nav | スライドドロワー | Unified（Wrap 推奨） |
+| `>= 1024px` (`desktop`) | Xiaomi Pad 7 横向き・PC | `TitleBar 36px` + `EditorTabBar 34px` + `CommuteNavBar 38px`（**108px**） | 固定 284px（開閉可） | Side-by-Side |
+| `700px–1023px` (`tablet-portrait`) | Xiaomi Pad 7 縦向き | `TitleBar 36px` + `EditorTabBar 34px` + `CommuteNavBar 38px`（**108px**） | スライドドロワー | Unified |
+| `< 700px` (`phone`) | Android スマホ | `TitleBar 42px` + `EditorTabBar 36px` + `CommuteNavBar 44px` + `BottomNav 50px`（**172px**） | スライドドロワー | Unified（Wrap 推奨） |
+
+- 差分操作（`Split/Unified`・`全体表示`・`Wrap`・`空白無視`）は `EditorTabBar` 右端へ集約（スマホ幅は `表示` ポップオーバー）。
+- ファイルパス・統計・リスクは非固定の薄いパンくず行に置き、スクロール時はコードのみが画面を占有する。
+- サイドバーのフィルタは操作モデル別に分離する（排他セグメントタブ／`All` 既定の拡張子チェックボックス・ドロップダウン／`生成物隠す` チェックボックス）。
 
 ## 4. 状態マトリクス
 
@@ -51,7 +57,7 @@
 | **Loading** | レイアウトシフトを抑えたスケルトン行表示 |
 | **Empty** | 理由と次の行動 CTA（例: PR がない時のデモ PR / URL 指定導線、フィルタ結果 0 件時の「フィルタ解除」） |
 | **Error** | 401/レート制限/オフライン等を平易に説明し、入力・下書きを保持したまま再試行導線を提示 |
-| **Offline** | ステータスバーにオフラインバッジを表示し、キャッシュ済み PR をそのまま閲覧可能 |
+| **Offline** | タイトルバーにオフラインバッジを表示し、キャッシュ済み PR をそのまま閲覧可能 |
 | **Overflow / Special** | 長いファイルパス・長文行（横スクロール or Word Wrap）・バイナリ・パッチなし・巨大ファイル（遅延描画案内） |
 | **Focus / Selected** | `--vsc-focusBorder` の 1px〜2px フォーカスリングを維持、キーボード Tab/Enter/Esc 完結 |
 

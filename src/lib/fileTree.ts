@@ -45,15 +45,36 @@ export function collectExtensionCounts(files: PrFile[]): Array<{ ext: string; co
 }
 
 /**
- * Unity の .meta 等の不要な拡張子をファイル一覧から除外する。
- * 経緯: vscode-full-diff-and-tree / テスト: filters files by excluded extensions such as unity meta
+ * All 既定＋複数選択チェックボックス式の拡張子フィルタ状態を切り替える。
+ * 個別選択で All が外れ、すべて外すと空配列（＝All）へ自動で戻る。
+ * 経緯: redesign-workbench-chrome-and-filters / テスト: selects extensions with all default and restores all when cleared
  */
-export function filterFilesByExcludedExtensions(files: PrFile[], excluded: string[]): PrFile[] {
+export function toggleSelectedExtension(current: string[], rawExt: string): string[] {
+  const ext = normalizeExtension(rawExt);
+  if (!ext) return current;
+  const unique = [
+    ...new Set(
+      current
+        .map((item) => normalizeExtension(item))
+        .filter((item): item is string => item !== null),
+    ),
+  ];
+  if (unique.includes(ext)) {
+    return unique.filter((item) => item !== ext);
+  }
+  return [...unique, ext];
+}
+
+/**
+ * 選択された拡張子（空配列＝All）に一致するファイルだけを残す。
+ * 経緯: redesign-workbench-chrome-and-filters / テスト: selects extensions with all default and restores all when cleared
+ */
+export function filterFilesBySelectedExtensions(files: PrFile[], selected: string[]): PrFile[] {
   const normalized = new Set(
-    excluded.map((e) => normalizeExtension(e)).filter((e): e is string => e !== null),
+    selected.map((e) => normalizeExtension(e)).filter((e): e is string => e !== null),
   );
   if (normalized.size === 0) return files;
-  return files.filter((file) => !normalized.has(getFileExtension(file.filename)));
+  return files.filter((file) => normalized.has(getFileExtension(file.filename)));
 }
 
 interface MutableFolder {

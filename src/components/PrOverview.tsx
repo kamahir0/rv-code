@@ -93,29 +93,14 @@ export function PrOverview({ pr, digest, onOpenFile, onAddIssueComment }: PrOver
 
       <section className="dc-overview-section">
         <h3>AI レビュー要約（ローカル差分解析）</h3>
-        <div className="dc-digest-bar">
-          <div className="dc-digest-cell">
-            <strong>{digest.sourceCount}</strong>
-            <span>ソースコード</span>
-          </div>
-          <div className="dc-digest-cell">
-            <strong>{digest.testCount}</strong>
-            <span>テスト</span>
-          </div>
-          <div className="dc-digest-cell">
-            <strong>{digest.configCount}</strong>
-            <span>設定・依存</span>
-          </div>
-          <div className="dc-digest-cell">
-            <strong>{digest.generatedCount}</strong>
-            <span>生成物/ロック</span>
-          </div>
-          <div className="dc-digest-cell">
-            <strong style={{ color: digest.flaggedFileCount > 0 ? 'var(--vsc-warning-fg)' : undefined }}>
-              {digest.flaggedFileCount}
-            </strong>
-            <span>要注意ファイル</span>
-          </div>
+        <div className="dc-digest-inline tabular-nums">
+          <span>ソース <strong>{digest.sourceCount}</strong></span>
+          <span>テスト <strong>{digest.testCount}</strong></span>
+          <span>設定・依存 <strong>{digest.configCount}</strong></span>
+          <span>生成物 <strong>{digest.generatedCount}</strong></span>
+          <span className={digest.flaggedFileCount > 0 ? 'is-warn' : undefined}>
+            要注意 <strong>{digest.flaggedFileCount}</strong>
+          </span>
         </div>
 
         {digest.topFlags.length > 0 && (

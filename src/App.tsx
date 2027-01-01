@@ -26,7 +26,6 @@ import {
   searchPullRequests,
   submitPullRequestReview,
 } from './lib/githubApi';
-import { detectLanguage } from './lib/langMap';
 import { shouldProbeAuthServer } from './lib/pwaPaths';
 import {
   clearCachedPrs,
@@ -58,7 +57,6 @@ import { PrListSidebar } from './components/PrListSidebar';
 import { PrOverview } from './components/PrOverview';
 import { ReviewSubmitModal } from './components/ReviewSubmitModal';
 import { SettingsSidebar } from './components/SettingsSidebar';
-import { StatusBar } from './components/StatusBar';
 import { ThemePickerModal } from './components/ThemePickerModal';
 import { TitleBar } from './components/TitleBar';
 
@@ -127,6 +125,7 @@ export function App() {
   const [activeEditorTab, setActiveEditorTab] = useState<string>(OVERVIEW_TAB);
   const [viewedFiles, setViewedFiles] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<PendingDraftComment[]>([]);
+  const [selectedExtensions, setSelectedExtensions] = useState<string[]>([]);
 
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [themePickerInstant, setThemePickerInstant] = useState(false);
@@ -295,6 +294,7 @@ export function App() {
       setDrafts(loadDraftComments(prBaseKey(pr.owner, pr.repo, pr.number)));
       setOpenTabs(pr.files[0] ? [pr.files[0].filename] : []);
       setActiveEditorTab(OVERVIEW_TAB);
+      setSelectedExtensions([]);
       setSidebarTab('files');
       setCurrentHunkIndex(-1);
       if (isDrawer) setSidebarOpen(false);
@@ -437,6 +437,7 @@ export function App() {
     setActiveEditorTab(OVERVIEW_TAB);
     setViewedFiles([]);
     setDrafts([]);
+    setSelectedExtensions([]);
     setInlineDraftTexts({});
     fullFileCacheRef.current.clear();
     setCachedPrCount(0);
@@ -863,10 +864,6 @@ export function App() {
   ]);
 
   const activePrKey = activePr ? prBaseKey(activePr.owner, activePr.repo, activePr.number) : null;
-  const activeLang = activeFile ? detectLanguage(activeFile.filename) : null;
-  const viewedCount = activePr
-    ? activePr.files.filter((f) => viewedSet.has(f.filename)).length
-    : 0;
   const hasOtherUnviewed = Boolean(
     activePr &&
       activeFile &&
@@ -952,9 +949,8 @@ export function App() {
       <TitleBar
         isSignedIn={Boolean(session)}
         activePr={activePr}
-        isViewingDiff={isViewingDiff}
-        isSingleSideFile={isSingleSideFile}
-        diffMode={diffMode}
+        allViewed={Boolean(activePr && activePr.files.length > 0 && activePr.files.every((f) => viewedSet.has(f.filename)))}
+        isOffline={isOffline}
         activeThemeName={activeTheme.name}
         draftCount={drafts.length}
         sidebarOpen={sidebarOpen}
@@ -970,7 +966,6 @@ export function App() {
           setSidebarTab('prs');
           setSidebarOpen(true);
         }}
-        onChangeDiffMode={handleChangeDiffMode}
         onOpenThemePicker={() => {
           setToast(null);
           setThemePickerInstant(false);
@@ -1038,6 +1033,7 @@ export function App() {
             )}
             {sidebarTab === 'files' && (
               <FileTreeSidebar
+                key={activePrKey ?? 'no-pr'}
                 hasActivePr={Boolean(activePr)}
                 files={activePr?.files ?? []}
                 analyses={analyses}
@@ -1045,7 +1041,7 @@ export function App() {
                 viewedSet={viewedSet}
                 viewMode={preferences.fileTreeView}
                 hideGenerated={preferences.hideGenerated}
-                excludedExtensions={preferences.excludedExtensions ?? []}
+                selectedExtensions={selectedExtensions}
                 isDrawer={isDrawer}
                 onToggleViewMode={() =>
                   updatePreferences({
@@ -1056,9 +1052,7 @@ export function App() {
                 onToggleHideGenerated={() =>
                   updatePreferences({ ...preferences, hideGenerated: !preferences.hideGenerated })
                 }
-                onChangeExcludedExtensions={(next) =>
-                  updatePreferences({ ...preferences, excludedExtensions: next })
-                }
+                onChangeSelectedExtensions={setSelectedExtensions}
                 onSelectFile={handleSelectFile}
                 onToggleViewed={handleToggleViewed}
                 onSetFilesViewed={handleSetFilesViewed}
@@ -1166,8 +1160,37 @@ export function App() {
                 activeTab={activeEditorTab}
                 files={activePr.files}
                 viewedSet={viewedSet}
+                isPhone={isPhone}
+                isViewingDiff={isViewingDiff}
+                isSingleSideFile={isSingleSideFile}
+                isBinary={Boolean(activeFile?.isBinary)}
+                canExpandContext={canExpandCurrentFile}
+                diffMode={diffMode}
+                fullFileDiff={preferences.fullFileDiff ?? true}
+                wordWrap={effectiveWordWrap}
+                ignoreWhitespace={preferences.ignoreWhitespace}
                 onSelectTab={setActiveEditorTab}
                 onCloseTab={handleCloseTab}
+                onChangeDiffMode={handleChangeDiffMode}
+                onToggleFullFileDiff={() =>
+                  updatePreferences({
+                    ...preferences,
+                    fullFileDiff: !(preferences.fullFileDiff ?? true),
+                  })
+                }
+                onToggleWordWrap={() =>
+                  updatePreferences({
+                    ...preferences,
+                    wordWrap: !effectiveWordWrap,
+                    wordWrapCustomized: true,
+                  })
+                }
+                onToggleIgnoreWhitespace={() =>
+                  updatePreferences({
+                    ...preferences,
+                    ignoreWhitespace: !preferences.ignoreWhitespace,
+                  })
+                }
               />
 
               <div className="dc-editor-content">
@@ -1184,10 +1207,10 @@ export function App() {
                     analysis={analyses.get(activeFile.filename)}
                     theme={activeTheme}
                     diffMode={diffMode}
+                    isPhone={isPhone}
                     fullFileDiff={preferences.fullFileDiff ?? true}
                     wordWrap={effectiveWordWrap}
                     ignoreWhitespace={preferences.ignoreWhitespace}
-                    viewed={viewedSet.has(activeFile.filename)}
                     reviewComments={activePr.reviewComments}
                     drafts={drafts}
                     draftScopeKey={viewedScopeKey(activePr.owner, activePr.repo, activePr.number, activePr.headSha)}
@@ -1197,26 +1220,6 @@ export function App() {
                     jumpTarget={jumpTarget}
                     canExpandContext={canExpandCurrentFile}
                     onLoadFullFile={handleLoadFullFile}
-                    onToggleViewed={() => handleToggleViewed(activeFile.filename)}
-                    onToggleFullFileDiff={() =>
-                      updatePreferences({
-                        ...preferences,
-                        fullFileDiff: !(preferences.fullFileDiff ?? true),
-                      })
-                    }
-                    onToggleWordWrap={() =>
-                      updatePreferences({
-                        ...preferences,
-                        wordWrap: !effectiveWordWrap,
-                        wordWrapCustomized: true,
-                      })
-                    }
-                    onToggleIgnoreWhitespace={() =>
-                      updatePreferences({
-                        ...preferences,
-                        ignoreWhitespace: !preferences.ignoreWhitespace,
-                      })
-                    }
                     onAddDraft={handleAddDraft}
                     onDeleteDraft={handleDeleteDraft}
                     onHunkCountChange={setHunkCount}
@@ -1265,25 +1268,6 @@ export function App() {
             setThemePickerInstant(false);
             setThemePickerOpen(true);
           }}
-        />
-      )}
-      {!isPhone && (
-        <StatusBar
-          session={session}
-          activePr={activePr}
-          isViewingDiff={isViewingDiff}
-          isSingleSideFile={isSingleSideFile}
-          activeLang={activeLang}
-          diffMode={diffMode}
-          viewedCount={viewedCount}
-          totalFiles={activePr?.files.length ?? 0}
-          activeThemeName={activeTheme.name}
-          isOffline={isOffline}
-          onOpenThemePicker={() => {
-            setThemePickerInstant(false);
-            setThemePickerOpen(true);
-          }}
-          onToggleDiffMode={handleToggleDiffMode}
         />
       )}
 

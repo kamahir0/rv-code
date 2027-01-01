@@ -89,12 +89,13 @@
   --dc-code-line-height: 1.55;
   --dc-tab-size: 2;
 
-  /* Layout metrics */
-  --dc-titlebar-h: 40px;
-  --dc-activitybar-w: 46px;
+  /* Layout metrics (chrome budget: <= 2 top bars, no footer) */
+  --dc-titlebar-h: 36px;
+  --dc-tabbar-h: 34px;
+  --dc-commute-h: 38px;
+  --dc-activitybar-w: 44px;
   --dc-sidebar-w: 284px;
-  --dc-statusbar-h: 26px;
-  --dc-bottomnav-h: 56px;
+  --dc-bottomnav-h: 50px;
 
   /* Motion (emil-design-eng) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

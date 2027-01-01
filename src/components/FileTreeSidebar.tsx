@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FileAnalysis, PrFile } from '../types/github';
 import {
   buildNestedFileTree,
   collectExtensionCounts,
-  filterFilesByExcludedExtensions,
+  filterFilesBySelectedExtensions,
   normalizeExtension,
+  toggleSelectedExtension,
   type TreeNode,
 } from '../lib/fileTree';
-import { IconCheck, IconChevronRight, IconCircle, IconClose } from './Icons';
+import { IconCheck, IconChevronDown, IconChevronRight, IconCircle, IconClose } from './Icons';
 
 export type FileFilterMode = 'all' | 'unreviewed' | 'flagged' | 'tests';
 
@@ -19,11 +20,11 @@ interface FileTreeSidebarProps {
   viewedSet: Set<string>;
   viewMode: 'tree' | 'flat';
   hideGenerated: boolean;
-  excludedExtensions: string[];
+  selectedExtensions: string[];
   isDrawer: boolean;
   onToggleViewMode: () => void;
   onToggleHideGenerated: () => void;
-  onChangeExcludedExtensions: (next: string[]) => void;
+  onChangeSelectedExtensions: (next: string[]) => void;
   onSelectFile: (filename: string) => void;
   onToggleViewed: (filename: string) => void;
   onSetFilesViewed: (filenames: string[], isViewed: boolean) => void;
@@ -58,11 +59,11 @@ export function FileTreeSidebar({
   viewedSet,
   viewMode,
   hideGenerated,
-  excludedExtensions,
+  selectedExtensions,
   isDrawer,
   onToggleViewMode,
   onToggleHideGenerated,
-  onChangeExcludedExtensions,
+  onChangeSelectedExtensions,
   onSelectFile,
   onToggleViewed,
   onSetFilesViewed,
@@ -73,28 +74,64 @@ export function FileTreeSidebar({
   const [query, setQuery] = useState('');
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(() => new Set());
   const [extPanelOpen, setExtPanelOpen] = useState(false);
-  const [extInput, setExtInput] = useState('');
-  const [extInputError, setExtInputError] = useState<string | null>(null);
+  const extPanelId = useId();
+  const extTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const extPanelRef = useRef<HTMLDivElement | null>(null);
+  const allCheckboxRef = useRef<HTMLInputElement | null>(null);
 
   const viewedCount = files.filter((f) => viewedSet.has(f.filename)).length;
   const pct = files.length > 0 ? Math.round((viewedCount / files.length) * 100) : 0;
 
   const extCounts = useMemo(() => collectExtensionCounts(files), [files]);
-  const extExcludedSet = useMemo(
+  const selectedExtSet = useMemo(
     () =>
       new Set(
-        excludedExtensions
+        selectedExtensions
           .map((e) => normalizeExtension(e))
           .filter((e): e is string => e !== null),
       ),
-    [excludedExtensions],
+    [selectedExtensions],
   );
+  const isAllExtSelected = selectedExtSet.size === 0;
+
+  useEffect(() => {
+    if (allCheckboxRef.current) {
+      allCheckboxRef.current.indeterminate = !isAllExtSelected;
+    }
+  }, [isAllExtSelected, extPanelOpen]);
+
+  useEffect(() => {
+    if (!extPanelOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setExtPanelOpen(false);
+        extTriggerRef.current?.focus();
+      }
+    }
+    function onPointerDown(e: PointerEvent) {
+      const target = e.target as Node;
+      if (extPanelRef.current?.contains(target) || extTriggerRef.current?.contains(target)) {
+        return;
+      }
+      setExtPanelOpen(false);
+    }
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [extPanelOpen]);
 
   const afterExtFiles = useMemo(
-    () => filterFilesByExcludedExtensions(files, excludedExtensions),
-    [excludedExtensions, files],
+    () => filterFilesBySelectedExtensions(files, selectedExtensions),
+    [files, selectedExtensions],
   );
-  const excludedByExtCount = files.length - afterExtFiles.length;
+  const visibleGeneratedCount = useMemo(
+    () => afterExtFiles.filter((f) => analyses.get(f.filename)?.isNoise).length,
+    [afterExtFiles, analyses],
+  );
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,40 +169,14 @@ export function FileTreeSidebar({
     });
   }
 
-  function toggleExtension(rawExt: string) {
-    const ext = normalizeExtension(rawExt);
-    if (!ext) return;
-    if (extExcludedSet.has(ext)) {
-      onChangeExcludedExtensions(excludedExtensions.filter((e) => normalizeExtension(e) !== ext));
-    } else {
-      onChangeExcludedExtensions([...excludedExtensions, ext]);
-    }
+  function handleToggleExt(rawExt: string) {
+    onChangeSelectedExtensions(toggleSelectedExtension(selectedExtensions, rawExt));
   }
 
-  function handleAddCustomExtensions(e: React.FormEvent) {
-    e.preventDefault();
-    const parts = extInput
-      .split(/[\s,]+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const next = new Set(extExcludedSet);
-    const invalid: string[] = [];
-    for (const part of parts) {
-      const normalized = normalizeExtension(part);
-      if (normalized) next.add(normalized);
-      else invalid.push(part);
-    }
-    if (next.size !== extExcludedSet.size) {
-      onChangeExcludedExtensions([...next]);
-    }
-    if (invalid.length > 0) {
-      setExtInputError(`単一の拡張子を指定してください: ${invalid.join(', ')}`);
-      setExtInput(invalid.join(', '));
-      return;
-    }
-    setExtInputError(null);
-    setExtInput('');
-  }
+  const extSummaryLabel = isAllExtSelected
+    ? 'All'
+    : [...selectedExtSet].slice(0, 2).join(', ') +
+      (selectedExtSet.size > 2 ? ` +${selectedExtSet.size - 2}` : '');
 
   function renderFileRow(file: PrFile, showDir: boolean, depth = 0) {
     const { dir, name } = splitPath(file.filename);
@@ -323,134 +334,107 @@ export function FileTreeSidebar({
               aria-label="ファイル名で検索"
             />
 
-            <div className="dc-chip-row" role="group" aria-label="ファイルフィルタ">
+            <div className="dc-filter-segment" role="group" aria-label="ファイルフィルタ">
               <button
                 type="button"
-                className={`dc-chip ${filterMode === 'all' ? 'is-active' : ''}`}
+                aria-pressed={filterMode === 'all'}
+                className={`dc-filter-seg-btn ${filterMode === 'all' ? 'is-active' : ''}`}
                 onClick={() => setFilterMode('all')}
               >
                 すべて
               </button>
               <button
                 type="button"
-                className={`dc-chip ${filterMode === 'unreviewed' ? 'is-active' : ''}`}
+                aria-pressed={filterMode === 'unreviewed'}
+                className={`dc-filter-seg-btn ${filterMode === 'unreviewed' ? 'is-active' : ''}`}
                 onClick={() => setFilterMode('unreviewed')}
               >
                 未確認
               </button>
               <button
                 type="button"
-                className={`dc-chip ${filterMode === 'flagged' ? 'is-active' : ''}`}
+                aria-pressed={filterMode === 'flagged'}
+                className={`dc-filter-seg-btn ${filterMode === 'flagged' ? 'is-active' : ''}`}
                 onClick={() => setFilterMode('flagged')}
               >
-                リスク ({flaggedCount})
+                リスク {flaggedCount}
               </button>
               <button
                 type="button"
-                className={`dc-chip ${filterMode === 'tests' ? 'is-active' : ''}`}
+                aria-pressed={filterMode === 'tests'}
+                className={`dc-filter-seg-btn ${filterMode === 'tests' ? 'is-active' : ''}`}
                 onClick={() => setFilterMode('tests')}
               >
                 テスト
               </button>
-              {generatedCount > 0 && (
-                <button
-                  type="button"
-                  className={`dc-chip ${hideGenerated ? 'is-active' : ''}`}
-                  onClick={onToggleHideGenerated}
-                  aria-pressed={hideGenerated}
-                >
-                  生成物隠す ({generatedCount})
-                </button>
-              )}
-              <button
-                type="button"
-                className={`dc-chip ${extPanelOpen || extExcludedSet.size > 0 ? 'is-active' : ''}`}
-                onClick={() => setExtPanelOpen((prev) => !prev)}
-                aria-expanded={extPanelOpen}
-              >
-                拡張子除外{extExcludedSet.size > 0 ? ` (${extExcludedSet.size})` : ''}
-              </button>
             </div>
 
-            {extExcludedSet.size > 0 && !extPanelOpen && (
-              <div className="dc-ext-active-bar">
-                {[...extExcludedSet].map((ext) => (
+            <div className="dc-filter-refine">
+              {extCounts.length > 0 && (
+                <div className="dc-ext-dropdown-anchor">
                   <button
-                    key={ext}
+                    ref={extTriggerRef}
                     type="button"
-                    className="dc-ext-tag"
-                    onClick={() => toggleExtension(ext)}
-                    aria-label={`${ext} の除外を解除`}
+                    className={`dc-ext-trigger ${!isAllExtSelected ? 'is-filtered' : ''}`}
+                    onClick={() => setExtPanelOpen((prev) => !prev)}
+                    aria-expanded={extPanelOpen}
+                    aria-controls={extPanelId}
+                    aria-label={`拡張子フィルタ: ${extSummaryLabel}`}
                   >
-                    <span>{ext}</span>
-                    <IconClose size={10} />
+                    <span className="dc-ext-trigger-label">拡張子:</span>
+                    <span className="dc-ext-trigger-val">{extSummaryLabel}</span>
+                    <IconChevronDown size={12} className={`dc-chevron-down ${extPanelOpen ? 'is-open' : ''}`} />
                   </button>
-                ))}
-                {excludedByExtCount > 0 && (
-                  <span className="dc-ext-hidden-note tabular-nums">{excludedByExtCount}件非表示</span>
-                )}
-              </div>
-            )}
 
-            {extPanelOpen && (
-              <div className="dc-ext-panel" role="region" aria-label="拡張子除外フィルタ">
-                <div className="dc-chip-row">
-                  <button
-                    type="button"
-                    className={`dc-chip ${extExcludedSet.has('.meta') ? 'is-active' : ''}`}
-                    aria-pressed={extExcludedSet.has('.meta')}
-                    onClick={() => toggleExtension('.meta')}
-                  >
-                    .meta（Unity）
-                  </button>
-                  {extCounts
-                    .filter((item) => item.ext !== '.meta')
-                    .slice(0, 8)
-                    .map((item) => (
-                      <button
-                        key={item.ext}
-                        type="button"
-                        className={`dc-chip ${extExcludedSet.has(item.ext) ? 'is-active' : ''}`}
-                        aria-pressed={extExcludedSet.has(item.ext)}
-                        onClick={() => toggleExtension(item.ext)}
-                      >
-                        {item.ext} ({item.count})
-                      </button>
-                    ))}
+                  {extPanelOpen && (
+                    <div
+                      id={extPanelId}
+                      ref={extPanelRef}
+                      className="dc-ext-checklist"
+                      role="region"
+                      aria-label="拡張子選択一覧"
+                    >
+                      <label className="dc-ext-check-item is-all">
+                        <input
+                          ref={allCheckboxRef}
+                          type="checkbox"
+                          checked={isAllExtSelected}
+                          onChange={() => onChangeSelectedExtensions([])}
+                        />
+                        <span className="dc-ext-check-name">All</span>
+                        <span className="dc-ext-check-count tabular-nums">{files.length}</span>
+                      </label>
+                      <div className="dc-ext-check-sep" role="separator" />
+                      {extCounts.map((item) => {
+                        const checked = selectedExtSet.has(item.ext);
+                        return (
+                          <label key={item.ext} className="dc-ext-check-item">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleToggleExt(item.ext)}
+                            />
+                            <span className="dc-ext-check-name">{item.ext}</span>
+                            <span className="dc-ext-check-count tabular-nums">{item.count}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <form className="dc-input-row" onSubmit={handleAddCustomExtensions}>
+              )}
+
+              {generatedCount > 0 && (
+                <label className="dc-hide-gen-check">
                   <input
-                    type="text"
-                    className="dc-input"
-                    value={extInput}
-                    onChange={(e) => {
-                      setExtInput(e.target.value);
-                      if (extInputError) setExtInputError(null);
-                    }}
-                    placeholder="例: .meta, .asset"
-                    aria-label="除外する拡張子を追加"
-                    aria-invalid={extInputError ? true : undefined}
+                    type="checkbox"
+                    checked={hideGenerated}
+                    onChange={onToggleHideGenerated}
                   />
-                  <button type="submit" className="dc-btn-secondary" disabled={!extInput.trim()}>
-                    追加
-                  </button>
-                </form>
-                {extInputError && (
-                  <p role="alert" style={{ margin: 0, fontSize: 11, color: 'var(--vsc-error-fg)' }}>
-                    {extInputError}
-                  </p>
-                )}
-                {extExcludedSet.size > 0 && (
-                  <button
-                    type="button"
-                    className="dc-btn-secondary"
-                    onClick={() => onChangeExcludedExtensions([])}
-                  >
-                    除外をすべて解除（{excludedByExtCount}件表示）
-                  </button>
-                )}
-              </div>
-            )}
+                  <span>生成物隠す ({visibleGeneratedCount})</span>
+                </label>
+              )}
+            </div>
           </div>
 
           <div className="dc-sidebar-scroll">
@@ -465,7 +449,7 @@ export function FileTreeSidebar({
                   onClick={() => {
                     setFilterMode('all');
                     setQuery('');
-                    onChangeExcludedExtensions([]);
+                    onChangeSelectedExtensions([]);
                   }}
                 >
                   フィルタを解除

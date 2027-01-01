@@ -38,7 +38,7 @@ describe('DiffCode app', () => {
   test('filters file tree by risk flags in ui', async () => {
     await enterDemo();
     const sidebar = screen.getByLabelText('サイドバー');
-    const riskFilterBtn = await within(sidebar).findByRole('button', { name: /リスク \(/ });
+    const riskFilterBtn = await within(sidebar).findByRole('button', { name: /リスク \d+/ });
     fireEvent.click(riskFilterBtn);
     expect(within(sidebar).getByText('tokenRefresh.ts')).toBeInTheDocument();
     expect(within(sidebar).queryByText('package-lock.json')).not.toBeInTheDocument();
@@ -479,7 +479,7 @@ describe('DiffCode app', () => {
     expect(document.querySelector('.dc-diff-table.is-split')).toBeNull();
   });
 
-  test('toggles folder bulk viewed state and excludes files by extension', async () => {
+  test('toggles folder bulk viewed state and filters files by extension checklist', async () => {
     await enterDemo();
     const sidebar = screen.getByLabelText('サイドバー');
 
@@ -489,11 +489,44 @@ describe('DiffCode app', () => {
     fireEvent.click(bulkBtn);
     expect(await within(sidebar).findByText('2/6 (33%)')).toBeInTheDocument();
 
-    fireEvent.click(within(sidebar).getByRole('button', { name: '拡張子除外' }));
-    const extChip = await within(sidebar).findByRole('button', { name: /^\.json \(/ });
-    fireEvent.click(extChip);
+    fireEvent.click(within(sidebar).getByRole('button', { name: /拡張子フィルタ: All/ }));
+    const checklist = within(sidebar).getByRole('region', { name: '拡張子選択一覧' });
+    const allCheckbox = within(checklist).getByRole('checkbox', { name: /^All/ });
+    const tsCheckbox = within(checklist).getByRole('checkbox', { name: /^\.ts/ });
+    const jsonCheckbox = within(checklist).getByRole('checkbox', { name: /^\.json/ });
+
+    // Default: All checked
+    expect(allCheckbox).toBeChecked();
+    expect(within(sidebar).getByText('package.json')).toBeInTheDocument();
+
+    // Selecting .ts unchecks All and hides .json files
+    fireEvent.click(tsCheckbox);
+    expect(allCheckbox).not.toBeChecked();
+    expect(tsCheckbox).toBeChecked();
     expect(within(sidebar).queryByText('package.json')).not.toBeInTheDocument();
     expect(within(sidebar).getByText('syncQueue.ts')).toBeInTheDocument();
+
+    // Selecting .json adds it alongside .ts
+    fireEvent.click(jsonCheckbox);
+    expect(within(sidebar).getByText('package.json')).toBeInTheDocument();
+
+    // Unchecking both automatically restores All
+    fireEvent.click(tsCheckbox);
+    fireEvent.click(jsonCheckbox);
+    expect(allCheckbox).toBeChecked();
+  });
+
+  test('hides statusbar footer and places diff controls in tabbar', async () => {
+    await enterDemo();
+    fireEvent.click(screen.getByRole('button', { name: '差分を読み始める' }));
+
+    expect(screen.queryByLabelText('ステータスバー')).not.toBeInTheDocument();
+    const tabbar = document.querySelector('.dc-tabbar');
+    expect(tabbar).not.toBeNull();
+    expect(within(tabbar as HTMLElement).getByRole('button', { name: 'Split' })).toBeInTheDocument();
+    expect(within(tabbar as HTMLElement).getByRole('checkbox', { name: '折り返し' })).toBeInTheDocument();
+    expect(within(tabbar as HTMLElement).getByRole('checkbox', { name: '空白無視' })).toBeInTheDocument();
+    expect(document.querySelector('.dc-diff-header')).toBeNull();
   });
 
   test('renders full file context by default and toggles diff only mode', async () => {
@@ -504,9 +537,10 @@ describe('DiffCode app', () => {
     expect((await screen.findAllByText(/createSyncQueue/)).length).toBeGreaterThan(0);
     expect(screen.getByRole('slider', { name: /差分マップ/ })).toBeInTheDocument();
 
-    const toggleBtn = screen.getByRole('button', { name: '全体表示' });
-    fireEvent.click(toggleBtn);
-    expect(screen.getByRole('button', { name: '差分のみ' })).toBeInTheDocument();
+    const fullToggle = screen.getByRole('checkbox', { name: '全体表示' });
+    expect(fullToggle).toBeChecked();
+    fireEvent.click(fullToggle);
+    expect(fullToggle).not.toBeChecked();
     expect(screen.queryAllByText(/createSyncQueue/)).toHaveLength(0);
   });
 });

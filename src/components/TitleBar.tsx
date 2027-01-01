@@ -1,25 +1,17 @@
-import type { DiffMode, PrDetail } from '../types/github';
-import {
-  IconDiffLogo,
-  IconSidebar,
-  IconSplit,
-  IconTheme,
-  IconUnified,
-} from './Icons';
+import type { PrDetail } from '../types/github';
+import { IconDiffLogo, IconSidebar, IconTheme } from './Icons';
 
 interface TitleBarProps {
   isSignedIn: boolean;
   activePr: PrDetail | null;
-  isViewingDiff: boolean;
-  isSingleSideFile?: boolean;
-  diffMode: DiffMode;
+  allViewed?: boolean;
+  isOffline: boolean;
   activeThemeName: string;
   draftCount: number;
   sidebarOpen: boolean;
   isPhone: boolean;
   onToggleSidebar: () => void;
   onOpenPrSwitcher: () => void;
-  onChangeDiffMode: (mode: DiffMode) => void;
   onOpenThemePicker: () => void;
   onOpenReviewModal: () => void;
 }
@@ -27,16 +19,14 @@ interface TitleBarProps {
 export function TitleBar({
   isSignedIn,
   activePr,
-  isViewingDiff,
-  isSingleSideFile = false,
-  diffMode,
+  allViewed = false,
+  isOffline,
   activeThemeName,
   draftCount,
   sidebarOpen,
   isPhone,
   onToggleSidebar,
   onOpenPrSwitcher,
-  onChangeDiffMode,
   onOpenThemePicker,
   onOpenReviewModal,
 }: TitleBarProps) {
@@ -52,16 +42,13 @@ export function TitleBar({
             aria-expanded={sidebarOpen}
             title="サイドバー開閉 (Ctrl+B)"
           >
-            <IconSidebar size={16} />
+            <IconSidebar size={15} />
           </button>
         )}
         <span className="dc-brand">
-          <IconDiffLogo size={18} />
-          <span className={isPhone && activePr ? 'dc-sr-only' : ''}>RVCode</span>
+          <IconDiffLogo size={16} />
+          <span className={activePr ? 'dc-sr-only' : ''}>RVCode</span>
         </span>
-      </div>
-
-      <div className="dc-titlebar-center">
         {activePr && (
           <button
             type="button"
@@ -80,29 +67,10 @@ export function TitleBar({
       </div>
 
       <div className="dc-titlebar-right">
-        {activePr && isViewingDiff && !isSingleSideFile && (
-          <div className="dc-segmented dc-hide-phone" role="group" aria-label="差分表示モード">
-            <button
-              type="button"
-              className={`dc-segmented-btn ${diffMode === 'split' ? 'is-active' : ''}`}
-              onClick={() => onChangeDiffMode('split')}
-              aria-pressed={diffMode === 'split'}
-              title="左右比較 (s)"
-            >
-              <IconSplit size={13} />
-              <span>Split</span>
-            </button>
-            <button
-              type="button"
-              className={`dc-segmented-btn ${diffMode === 'unified' ? 'is-active' : ''}`}
-              onClick={() => onChangeDiffMode('unified')}
-              aria-pressed={diffMode === 'unified'}
-              title="統合表示 (s)"
-            >
-              <IconUnified size={13} />
-              <span>Unified</span>
-            </button>
-          </div>
+        {isOffline && (
+          <span className="dc-offline-badge" role="status">
+            オフライン
+          </span>
         )}
 
         <button
@@ -112,14 +80,14 @@ export function TitleBar({
           aria-label={`テーマ変更: ${activeThemeName}`}
           title="テーマ切替 (t)"
         >
-          <IconTheme size={15} />
+          <IconTheme size={14} />
           <span>{activeThemeName}</span>
         </button>
 
         {activePr && (
           <button
             type="button"
-            className={draftCount > 0 || isViewingDiff ? 'dc-btn-primary' : 'dc-btn-secondary'}
+            className={draftCount > 0 || allViewed ? 'dc-btn-primary dc-titlebar-cta' : 'dc-btn-secondary dc-titlebar-cta'}
             onClick={onOpenReviewModal}
             aria-label={`レビューを送信（下書き ${draftCount} 件）`}
           >

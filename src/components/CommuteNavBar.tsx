@@ -62,8 +62,8 @@ export function CommuteNavBar({
           aria-label="前のハンクへ"
           title="前のハンク (k)"
         >
-          <IconChevronUp size={16} />
-          <span className="dc-hide-phone">前ハンク</span>
+          <IconChevronUp size={15} />
+          <span>前</span>
         </button>
         {hunkPositionLabel && (
           <span className="dc-commute-pos tabular-nums" aria-label="ハンク位置">
@@ -78,8 +78,8 @@ export function CommuteNavBar({
           aria-label="次のハンクへ"
           title="次のハンク (j)"
         >
-          <IconChevronDown size={16} />
-          <span className="dc-hide-phone">次ハンク</span>
+          <IconChevronDown size={15} />
+          <span>次</span>
         </button>
       </div>
       <div className="dc-commute-group">
@@ -91,8 +91,9 @@ export function CommuteNavBar({
           aria-label="前のファイルへ"
           title="前のファイル"
         >
-          <IconArrowLeft size={16} />
+          <IconArrowLeft size={15} />
           <span className="dc-hide-phone">前ファイル</span>
+          <span className="dc-show-phone">戻る</span>
         </button>
         <button
           type="button"

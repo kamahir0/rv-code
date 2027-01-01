@@ -183,7 +183,6 @@ export interface EditorPreferences {
   wordWrap: boolean;
   wordWrapCustomized?: boolean;
   fullFileDiff?: boolean;
-  excludedExtensions?: string[];
   ignoreWhitespace: boolean;
   tabSize: number;
   diffModeOverride: DiffMode | null;

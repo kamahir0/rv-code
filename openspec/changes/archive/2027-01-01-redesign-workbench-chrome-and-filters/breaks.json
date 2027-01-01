@@ -1,0 +1,23 @@
+[
+  {
+    "file": "src/lib/fileTree.ts",
+    "from": "if (normalized.size === 0) return files;",
+    "to": "if (normalized.size >= 0) return files;",
+    "test": "selects extensions with all default and restores all when cleared",
+    "confirmed": "d0b305832a1f"
+  },
+  {
+    "file": "src/lib/fileTree.ts",
+    "from": "return unique.filter((item) => item !== ext);",
+    "to": "return unique;",
+    "test": "selects extensions with all default and restores all when cleared",
+    "confirmed": "55986cd2a4c2"
+  },
+  {
+    "file": "src/components/EditorTabBar.tsx",
+    "from": "{isViewingDiff && (",
+    "to": "{false && isViewingDiff && (",
+    "test": "hides statusbar footer and places diff controls in tabbar",
+    "confirmed": "3a3448f51cc9"
+  }
+]

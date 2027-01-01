@@ -5,39 +5,25 @@
   padding-bottom: 32px;
 }
 
-.dc-diff-hint {
+.dc-diff-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-height: 26px;
+  padding: 4px 12px;
+  background: var(--vsc-editor-bg);
+  border-bottom: 1px solid color-mix(in srgb, var(--vsc-sidebar-border) 75%, transparent);
+}
+
+.dc-diff-meta-dim {
   font-size: 11px;
   color: var(--vsc-description-fg);
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--vsc-editor-fg) 6%, transparent);
-}
-
-.dc-diff-header {
-  position: sticky;
-  top: 0;
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--vsc-sidebar-bg);
-  border-bottom: 1px solid var(--vsc-sidebar-border);
-}
-
-.dc-diff-file-info {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
 }
 
 .dc-diff-filepath {
   font-family: var(--dc-font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--vsc-editor-fg);
   word-break: break-all;
@@ -50,43 +36,9 @@
   gap: 5px;
 }
 
-.dc-diff-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.dc-diff-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  font-weight: 500;
-  border: 1px solid var(--vsc-widget-border);
-  background: var(--vsc-editor-bg);
-  color: var(--vsc-editor-fg);
-}
-
-.dc-diff-toggle.is-active {
-  background: var(--vsc-list-active-bg);
-  color: var(--vsc-list-active-fg);
-  border-color: var(--vsc-focus-border);
-}
-
-.dc-diff-toggle.is-viewed {
-  color: var(--vsc-git-added);
-  border-color: color-mix(in srgb, var(--vsc-git-added) 55%, transparent);
-  background: color-mix(in srgb, var(--vsc-git-added) 12%, transparent);
-}
-
-.dc-shell.is-phone .dc-diff-header {
-  position: static;
-  padding: 6px 10px;
-  gap: 6px;
+.dc-shell.is-phone .dc-diff-breadcrumb {
+  padding: 4px 10px;
+  gap: 4px 6px;
 }
 
 .dc-diff-body-wrap {
@@ -107,12 +59,12 @@
 
 .dc-overview-ruler {
   position: sticky;
-  top: var(--dc-diff-header-h, 54px);
+  top: 0;
   right: 0;
   align-self: flex-start;
   width: 14px;
   min-width: 14px;
-  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-diff-header-h, 54px) - 108px);
+  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-tabbar-h) - var(--dc-commute-h));
   min-height: 180px;
   background: color-mix(in srgb, var(--vsc-editor-fg) 4%, var(--vsc-editor-bg));
   border-left: 1px solid var(--vsc-sidebar-border);
@@ -129,9 +81,9 @@
 
 .dc-shell.is-phone .dc-overview-ruler {
   top: 0;
-  width: 16px;
-  min-width: 16px;
-  height: calc(100dvh - 208px);
+  width: 10px;
+  min-width: 10px;
+  height: calc(100dvh - var(--dc-titlebar-h) - var(--dc-tabbar-h) - var(--dc-commute-h) - var(--dc-bottomnav-h) - env(safe-area-inset-bottom));
 }
 
 .dc-ruler-mark {

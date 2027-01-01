@@ -3,7 +3,8 @@ import type { PrFile } from '../src/types/github';
 import {
   buildNestedFileTree,
   collectExtensionCounts,
-  filterFilesByExcludedExtensions,
+  filterFilesBySelectedExtensions,
+  toggleSelectedExtension,
 } from '../src/lib/fileTree';
 
 function makeFile(filename: string): PrFile {
@@ -42,25 +43,42 @@ describe('fileTree utilities', () => {
     expect(tree[1].name).toBe('README.md');
   });
 
-  test('filters files by excluded extensions such as unity meta', () => {
+  test('selects extensions with all default and restores all when cleared', () => {
     const files = [
       makeFile('Assets/Player.cs'),
       makeFile('Assets/Player.cs.meta'),
+      makeFile('README.md'),
       makeFile('Assets/Scene.unity'),
-      makeFile('Assets/Scene.unity.META'),
-      makeFile('Makefile'),
     ];
     const counts = collectExtensionCounts(files);
-    expect(counts[0]).toEqual({ ext: '.meta', count: 2 });
+    expect(counts.map((c) => c.ext)).toContain('.meta');
 
-    const filtered = filterFilesByExcludedExtensions(files, ['.meta']);
-    expect(filtered.map((f) => f.filename)).toEqual([
+    // Default empty array represents "All"
+    expect(filterFilesBySelectedExtensions(files, [])).toHaveLength(4);
+
+    // Selecting .cs unchecks All and shows only .cs files
+    let selected = toggleSelectedExtension([], '.cs');
+    expect(selected).toEqual(['.cs']);
+    expect(filterFilesBySelectedExtensions(files, selected).map((f) => f.filename)).toEqual([
       'Assets/Player.cs',
-      'Assets/Scene.unity',
-      'Makefile',
     ]);
 
-    const filteredNoDot = filterFilesByExcludedExtensions(files, ['META']);
-    expect(filteredNoDot).toHaveLength(3);
+    // Selecting .md adds .md alongside .cs
+    selected = toggleSelectedExtension(selected, 'MD');
+    expect(selected).toEqual(['.cs', '.md']);
+    expect(filterFilesBySelectedExtensions(files, selected).map((f) => f.filename)).toEqual([
+      'Assets/Player.cs',
+      'README.md',
+    ]);
+
+    // Unchecking both automatically returns to empty array (All)
+    selected = toggleSelectedExtension(selected, '.cs');
+    expect(selected).toEqual(['.md']);
+    selected = toggleSelectedExtension(selected, '.md');
+    expect(selected).toEqual([]);
+    expect(filterFilesBySelectedExtensions(files, selected)).toHaveLength(4);
+
+    // Unnormalized / duplicate entries are deduplicated and removed cleanly
+    expect(toggleSelectedExtension(['CS', '.cs'], '.cs')).toEqual([]);
   });
 });
