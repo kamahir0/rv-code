@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/components/AuthPanel.tsx",
+    "from": "if (configLoading)",
+    "to": "if (false && configLoading)",
+    "test": "avoids flashing pat form while auth config probe is pending",
+    "confirmed": "b8a98957d095"
+  }
+]

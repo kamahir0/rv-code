@@ -88,6 +88,18 @@ export function App() {
   } = useTheme();
 
   const [serverConfig, setServerConfig] = useState<AuthServerConfig>(DEFAULT_SERVER_CONFIG);
+  const [authConfigReady, setAuthConfigReady] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    return !shouldProbeAuthServer(window.location.hostname);
+  });
+  const [authCallbackPending, setAuthCallbackPending] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      shouldProbeAuthServer(window.location.hostname) &&
+      window.location.search.includes('auth=ok')
+    );
+  });
   const [session, setSession] = useState<AuthSession | null>(() => loadAuthSession());
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -162,18 +174,36 @@ export function App() {
   // Probe server auth capabilities & OAuth callback session cookie
   useEffect(() => {
     let cancelled = false;
+    let timeoutId: number | null = null;
+    let controller: AbortController | null = null;
     const canProbeServer =
       typeof window !== 'undefined' && shouldProbeAuthServer(window.location.hostname);
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-    if (canProbeServer) {
-      fetch('/api/auth/config')
+    if (canProbeServer && online) {
+      controller = new AbortController();
+      timeoutId = window.setTimeout(() => controller?.abort(), 2500);
+      fetch('/api/auth/config', { signal: controller.signal })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: AuthServerConfig | null) => {
-          if (!cancelled && data) setServerConfig(data);
+          if (
+            !cancelled &&
+            data &&
+            typeof data.oauthWebEnabled === 'boolean' &&
+            typeof data.deviceFlowEnabled === 'boolean'
+          ) {
+            setServerConfig(data);
+          }
         })
         .catch(() => {
-          // Running statically without Node OAuth proxy
+          // Running statically without Node OAuth proxy or timed out
+        })
+        .finally(() => {
+          if (timeoutId !== null) window.clearTimeout(timeoutId);
+          if (!cancelled) setAuthConfigReady(true);
         });
+    } else {
+      setAuthConfigReady(true);
     }
 
     if (canProbeServer && typeof window !== 'undefined' && window.location.search.includes('auth=ok')) {
@@ -201,11 +231,18 @@ export function App() {
           if (!cancelled) {
             setAuthError('OAuth セッションの読み込みに失敗しました。もう一度ログインをお試しください。');
           }
+        })
+        .finally(() => {
+          if (!cancelled) setAuthCallbackPending(false);
         });
+    } else {
+      setAuthCallbackPending(false);
     }
 
     return () => {
       cancelled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      controller?.abort();
     };
   }, []);
 
@@ -648,6 +685,10 @@ export function App() {
 
   const handleSelectSidebarTab = useCallback(
     (tab: SidebarTab) => {
+      if (!session) {
+        showToast('先に GitHub へログインするか、デモ PR でお試しください');
+        return;
+      }
       if (sidebarOpen && sidebarTab === tab) {
         setSidebarOpen(false);
         return;
@@ -655,7 +696,7 @@ export function App() {
       setSidebarTab(tab);
       setSidebarOpen(true);
     },
-    [sidebarOpen, sidebarTab],
+    [session, showToast, sidebarOpen, sidebarTab],
   );
 
   // Global keyboard shortcuts (disabled while typing inside inputs/textareas)
@@ -671,7 +712,7 @@ export function App() {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
-        setSidebarOpen((prev) => !prev);
+        if (session) setSidebarOpen((prev) => !prev);
         return;
       }
 
@@ -714,6 +755,7 @@ export function App() {
     handleViewedAndNext,
     isDrawer,
     reviewModalOpen,
+    session,
     sidebarOpen,
     themePickerOpen,
   ]);
@@ -749,7 +791,13 @@ export function App() {
         draftCount={drafts.length}
         sidebarOpen={sidebarOpen}
         isPhone={isPhone}
-        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onToggleSidebar={() => {
+          if (!session) {
+            showToast('先に GitHub へログインするか、デモ PR でお試しください');
+            return;
+          }
+          setSidebarOpen((prev) => !prev);
+        }}
         onOpenPrSwitcher={() => {
           setSidebarTab('prs');
           setSidebarOpen(true);
@@ -778,7 +826,7 @@ export function App() {
           />
         )}
 
-        {sidebarOpen && isDrawer && (
+        {sidebarOpen && isDrawer && session && (
           <div
             className="dc-sidebar-backdrop"
             onClick={() => setSidebarOpen(false)}
@@ -866,6 +914,7 @@ export function App() {
             <div className="dc-editor-content">
               <AuthPanel
                 serverConfig={serverConfig}
+                configLoading={!authConfigReady || authCallbackPending}
                 activeThemeName={activeTheme.name}
                 themeCount={allThemes.length}
                 loading={authLoading}

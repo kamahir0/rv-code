@@ -1,11 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 
 describe('DiffCode app', () => {
   beforeEach(() => {
     window.localStorage.clear();
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1280 });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   async function enterDemo() {
@@ -102,5 +106,134 @@ describe('DiffCode app', () => {
     // Modifier shortcuts (Ctrl+T / Cmd+S) must NOT be hijacked
     fireEvent.keyDown(window, { key: 't', ctrlKey: true });
     expect(screen.queryByRole('dialog', { name: 'VS Code テーマを選択' })).not.toBeInTheDocument();
+  });
+
+  test('collapses pat and device flow behind disclosure when oauth web is enabled', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ oauthWebEnabled: true, deviceFlowEnabled: true, demoEnabled: true }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(<App />);
+    const oauthLink = await screen.findByRole('link', { name: 'GitHub でログイン' });
+    expect(oauthLink).toHaveAttribute('href', '/api/auth/github/login');
+    expect(screen.queryByLabelText('Personal Access Token（PAT）')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'デバイスコードでログイン' })).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: /その他のログイン方法/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Personal Access Token（PAT）')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'デバイスコードでログイン' })).toBeInTheDocument();
+  });
+
+  test('shows pat form immediately without disclosure when oauth is disabled', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ oauthWebEnabled: false, deviceFlowEnabled: false, demoEnabled: true }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByLabelText('Personal Access Token（PAT）')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PAT でログイン' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Fine-grained PAT を作成' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /その他のログイン方法/ })).not.toBeInTheDocument();
+  });
+
+  test('shows device flow upfront and collapses pat when only device flow is enabled', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ oauthWebEnabled: false, deviceFlowEnabled: true, demoEnabled: true }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'デバイスコードでログイン' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Personal Access Token（PAT）')).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: /その他のログイン方法/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Personal Access Token（PAT）')).toBeInTheDocument();
+  });
+
+  test('avoids flashing pat form while auth config probe is pending', async () => {
+    let resolveFetch: (res: Response) => void = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    render(<App />);
+    expect(screen.getByRole('status', { name: 'ログイン方式を確認中' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Personal Access Token（PAT）')).not.toBeInTheDocument();
+
+    resolveFetch(
+      new Response(
+        JSON.stringify({ oauthWebEnabled: true, deviceFlowEnabled: false, demoEnabled: true }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    expect(await screen.findByRole('link', { name: 'GitHub でログイン' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Personal Access Token（PAT）')).not.toBeInTheDocument();
+  });
+
+  test('auto-expands disclosure on device error and allows manual collapse', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/auth/config')) {
+        return new Response(
+          JSON.stringify({ oauthWebEnabled: true, deviceFlowEnabled: true, demoEnabled: true }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/auth/device/code')) {
+        return new Response(JSON.stringify({ error: 'Device Flow error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    render(<App />);
+    const toggle = await screen.findByRole('button', { name: /その他のログイン方法/ });
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole('button', { name: 'デバイスコードでログイン' }));
+
+    expect(await screen.findByText('Device Flow error')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Device Flow error')).not.toBeInTheDocument();
+  });
+
+  test('falls back to pat form when auth config fetch fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
+
+    render(<App />);
+    expect(await screen.findByLabelText('Personal Access Token（PAT）')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PAT でログイン' })).toBeInTheDocument();
+  });
+
+  test('does not render drawer backdrop while signed out on narrow viewport', async () => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 393 });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no server'));
+
+    render(<App />);
+    await screen.findByRole('button', { name: 'PRs' });
+    fireEvent.click(screen.getByRole('button', { name: 'PRs' }));
+    expect(document.querySelector('.dc-sidebar-backdrop')).toBeNull();
+    expect(await screen.findByText('先に GitHub へログインするか、デモ PR でお試しください')).toBeInTheDocument();
   });
 });

@@ -19,5 +19,5 @@ Xiaomi Pad 7（横向き 3:2・縦向き 2:3）の Chrome でアプリを開き�
 
 ## M4 Vercel 本番デプロイでの GitHub OAuth（パスキー / 2FA）ログイン往復
 
-Vercel にリポジトリを連携して一度 Deploy して本番 URL を確定させた後、GitHub OAuth App の Callback URL に `https://<your-app>.vercel.app/api/auth/github/callback` を登録し、Vercel の `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`（任意で `SESSION_SECRET`）を設定して Redeploy する。Xiaomi Pad 7 の Chrome で本番 URL を開き、「GitHub OAuth でログイン」からパスキーまたは 2 段階認証で認可・PR 閲覧・ログアウトを確認する。
+Vercel にリポジトリを連携して一度 Deploy して本番 URL を確定させた後、GitHub OAuth App の Callback URL に `https://<your-app>.vercel.app/api/auth/github/callback` を登録し、Vercel の `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`（任意で `SESSION_SECRET`）を設定して Redeploy する。Xiaomi Pad 7 の Chrome で本番 URL を開き、「GitHub でログイン」からパスキーまたは 2 段階認証で認可・PR 閲覧・ログアウトを確認する。
 → 認可後に安全にセッションが確立・維持され、PR 閲覧とログアウトが問題なく動作する。

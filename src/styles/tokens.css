@@ -49,7 +49,7 @@
   --vsc-input-bg: #3c3c3c;
   --vsc-input-fg: #cccccc;
   --vsc-input-border: #3c3c3c;
-  --vsc-input-placeholder: #989898;
+  --vsc-input-placeholder: #a8a8a8;
   --vsc-focus-border: #007fd4;
   --vsc-btn-bg: #0e639c;
   --vsc-btn-fg: #ffffff;
@@ -177,6 +177,12 @@ button:active:not(:disabled) {
 button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+button.dc-btn-primary:disabled {
+  background: var(--vsc-btn-secondary-bg);
+  color: color-mix(in srgb, var(--vsc-btn-secondary-fg) 80%, var(--vsc-btn-secondary-bg));
+  opacity: 1;
 }
 
 :focus-visible {

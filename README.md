@@ -76,7 +76,7 @@ npm start
    - `GITHUB_CLIENT_ID`（必須）
    - `GITHUB_CLIENT_SECRET`（必須）
    - `SESSION_SECRET`（任意・未設定または空文字時は `GITHUB_CLIENT_SECRET` から暗号化鍵を導出）
-4. Xiaomi Pad 7 / Android の Chrome で本番 URL を開き、メニューから **「ホーム画面に追加」** → **「GitHub OAuth でログイン」** をタップすると、GitHub 本体のパスキー / 2 段階認証でログインできます。（※ Vercel の Preview URL では Callback URL 不一致のため OAuth Web Flow は本番 URL のみ対応）
+4. Xiaomi Pad 7 / Android の Chrome で本番 URL を開き、メニューから **「ホーム画面に追加」** → **「GitHub でログイン」** をタップすると、GitHub 本体のパスキー / 2 段階認証でログインできます。（※ Vercel の Preview URL では Callback URL 不一致のため OAuth Web Flow は本番 URL のみ対応）
 
 ### GitHub Pages で公開して使う（PAT のみ・サーバーレス静的配信）
 
