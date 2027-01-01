@@ -1075,7 +1075,7 @@ export function App() {
 
       if (session.mode === 'demo' || activePr.isDemo) {
         applyDraft(nextDraft);
-        showToast(nextDraft ? 'デモ PR を Draft に変換しました' : 'デモ PR をレビュー準備完了にしました');
+        showToast(nextDraft ? 'デモ PR を Draft に戻しました' : 'デモ PR をレビュー準備完了にしました');
         return;
       }
       if (!session.token) return;
@@ -1091,7 +1091,7 @@ export function App() {
         prev && prev.key !== targetKey ? prev : { key: targetKey, id: result.pullRequestNodeId },
       );
       applyDraft(result.draft);
-      showToast(result.draft ? 'Pull Request を Draft に変換しました' : 'Pull Request をレビュー準備完了にしました');
+      showToast(result.draft ? 'Pull Request を Draft に戻しました' : 'Pull Request をレビュー準備完了にしました');
     },
     [activePr, prNodeId, session, showToast],
   );

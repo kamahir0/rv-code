@@ -947,7 +947,7 @@ describe('DiffCode app', () => {
 
     // Convert back to draft with inline confirmation
     fireEvent.click(screen.getByRole('button', { name: 'Convert to draft' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Draft に変換' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Draft に戻す' }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Ready for review' })).toBeInTheDocument();
     });

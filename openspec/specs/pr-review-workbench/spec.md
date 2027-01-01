@@ -300,7 +300,7 @@ PR 概要のマージボックスには、Open 状態の PR を確認付きで�
 PR 概要のマージボックスは、Draft 状態の Open PR に `Ready for review` ボタンを、非 Draft の Open PR に確認付きの `Convert to draft` ボタンを MUST 備え、GitHub GraphQL API（`markPullRequestReadyForReview` / `convertPullRequestToDraft`）で状態を切り替える。（要件: C6）
 
 #### Scenario: Draft PR を Ready for review にし再び Convert to draft できる
-- **WHEN** Draft PR の Overview で `Ready for review` を押し、その後 `Convert to draft` → `Draft に変換` を押す
+- **WHEN** Draft PR の Overview で `Ready for review` を押し、その後 `Convert to draft` → `Draft に戻す` を押す
 - **THEN** Draft 解除で `Merge` ボタンが表示され、`Convert to draft` で再び `Ready for review` 表示に戻る
 - **検証**: 自動 displays stacked PR map, navigates layers, and toggles Draft/Ready state
 

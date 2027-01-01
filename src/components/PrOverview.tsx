@@ -104,7 +104,7 @@ export function PrOverview({
           err instanceof Error
             ? err.message
             : nextDraft
-              ? 'Draft への変換に失敗しました。'
+              ? 'Draft への変更に失敗しました。'
               : 'レビュー準備完了への切替に失敗しました。',
       });
     } finally {
@@ -358,7 +358,7 @@ export function PrOverview({
                       disabled={isUpdatingState}
                       onClick={() => void handleChangeDraft(true)}
                     >
-                      {isUpdatingState ? '処理中...' : 'Draft に変換'}
+                      {isUpdatingState ? '処理中...' : 'Draft に戻す'}
                     </button>
                     <button
                       type="button"
