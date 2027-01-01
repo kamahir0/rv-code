@@ -40,6 +40,19 @@ function splitPath(path: string): { dir: string; name: string } {
   return { dir: path.slice(0, idx), name: path.slice(idx + 1) };
 }
 
+function statusNameClass(status: PrFile['status']): string {
+  switch (status) {
+    case 'added':
+      return 'dc-name-added';
+    case 'removed':
+      return 'dc-name-removed';
+    case 'renamed':
+      return 'dc-name-renamed';
+    default:
+      return 'dc-name-modified';
+  }
+}
+
 export function FileTreeSidebar({
   hasActivePr,
   files,
@@ -216,7 +229,9 @@ export function FileTreeSidebar({
         >
           <FileIcon filename={file.filename} size={15} />
           <span className="dc-file-text">
-            <span className="dc-file-name">{name}</span>
+            {/* A/M/D/R 文字の代わりにファイル名テキストへ Git 変更種別色を付ける。 */}
+            {/* 経緯: color-filenames-by-git-status / テスト: colors filenames by git status without status letters */}
+            <span className={`dc-file-name ${statusNameClass(file.status)}`}>{name}</span>
             {showDir && dir && <span className="dc-file-dir">{dir}</span>}
           </span>
           <span className="dc-diff-stats tabular-nums" style={{ fontSize: 10.5, flexShrink: 0 }}>

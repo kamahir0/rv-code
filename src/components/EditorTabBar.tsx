@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { DiffMode } from '../types/github';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { DiffMode, PrFile } from '../types/github';
 import { FileIcon } from './FileIcon';
 import {
   IconCheck,
@@ -16,6 +16,7 @@ interface EditorTabBarProps {
   overviewOpen: boolean;
   openTabs: string[];
   activeTab: string;
+  files: PrFile[];
   viewedSet: Set<string>;
   isPhone: boolean;
   isViewingDiff: boolean;
@@ -39,10 +40,24 @@ function fileBasename(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
+function statusNameClass(status: PrFile['status']): string {
+  switch (status) {
+    case 'added':
+      return 'dc-name-added';
+    case 'removed':
+      return 'dc-name-removed';
+    case 'renamed':
+      return 'dc-name-renamed';
+    default:
+      return 'dc-name-modified';
+  }
+}
+
 export function EditorTabBar({
   overviewOpen,
   openTabs,
   activeTab,
+  files,
   viewedSet,
   isPhone,
   isViewingDiff,
@@ -60,6 +75,7 @@ export function EditorTabBar({
   onToggleWordWrap,
   onToggleIgnoreWhitespace,
 }: EditorTabBarProps) {
+  const fileMap = useMemo(() => new Map(files.map((f) => [f.filename, f])), [files]);
   const popoverId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState<{ top: number; right: number }>({ top: 78, right: 8 });
@@ -143,6 +159,8 @@ export function EditorTabBar({
         {openTabs.map((filename) => {
           const active = activeTab === filename;
           const viewed = viewedSet.has(filename);
+          const file = fileMap.get(filename);
+          const nameCls = file ? `dc-tab-name ${statusNameClass(file.status)}` : 'dc-tab-name';
           return (
             <div key={filename} className={`dc-tab ${active ? 'is-active' : ''}`} title={filename}>
               <button
@@ -153,7 +171,7 @@ export function EditorTabBar({
                 onClick={() => onSelectTab(filename)}
               >
                 <FileIcon filename={filename} size={14} />
-                <span className="dc-tab-name">{fileBasename(filename)}</span>
+                <span className={nameCls}>{fileBasename(filename)}</span>
                 {viewed && (
                   <span style={{ color: 'var(--vsc-git-added)', display: 'inline-flex' }} aria-label="確認済み">
                     <IconCheck size={12} />

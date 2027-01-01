@@ -1008,11 +1008,17 @@ body.dc-is-resizing * {
 }
 
 .dc-file-row.is-active .dc-file-dir,
+.dc-file-row.is-active .dc-file-name,
 .dc-file-row.is-active .dc-stat-add,
 .dc-file-row.is-active .dc-stat-del,
 .dc-file-row.is-active .dc-viewed-btn {
   color: var(--vsc-list-active-fg);
 }
+
+.dc-name-added { color: var(--vsc-git-added); }
+.dc-name-modified { color: var(--vsc-git-modified); }
+.dc-name-removed { color: var(--vsc-git-deleted); }
+.dc-name-renamed { color: var(--vsc-git-renamed); }
 
 .dc-file-row.is-active .dc-risk-dot {
   outline: 1.5px solid var(--vsc-list-active-fg);
@@ -2615,6 +2621,7 @@ body.dc-is-resizing * {
   color: var(--vsc-list-active-fg);
 }
 
+.dc-quickopen-item.is-active .dc-quickopen-name,
 .dc-quickopen-item.is-active .dc-quickopen-dir,
 .dc-quickopen-item.is-active .dc-quickopen-viewed {
   color: var(--vsc-list-active-fg);

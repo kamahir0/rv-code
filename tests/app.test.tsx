@@ -57,6 +57,20 @@ describe('DiffCode app', () => {
     expect(document.querySelector('.dc-seti-icon')).not.toBeNull();
   });
 
+  test('colors filenames by git status without status letters', async () => {
+    await enterDemo();
+    expect(document.querySelectorAll('.dc-status-letter')).toHaveLength(0);
+    const sidebar = within(screen.getByLabelText('サイドバー'));
+    const added = sidebar.getByText('tokenRefresh.ts');
+    const modified = sidebar.getByText('syncQueue.ts');
+    expect(added).toHaveClass('dc-name-added');
+    expect(modified).toHaveClass('dc-name-modified');
+
+    fireEvent.click(added);
+    const addedTab = screen.getByRole('tab', { name: /tokenRefresh\.ts/ });
+    expect(addedTab.querySelector('.dc-tab-name')).toHaveClass('dc-name-added');
+  });
+
   test('removes proprietary risk ui while keeping hide generated toggle', async () => {
     await enterDemo();
     expect(screen.queryByText('AI レビュー要約（ローカル差分解析）')).not.toBeInTheDocument();

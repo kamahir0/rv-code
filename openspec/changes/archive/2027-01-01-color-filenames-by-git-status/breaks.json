@@ -1,0 +1,9 @@
+[
+  {
+    "file": "src/components/FileTreeSidebar.tsx",
+    "from": "<span className={`dc-file-name ${statusNameClass(file.status)}`}>{name}</span>",
+    "to": "<span className=\"dc-file-name\">{name}</span>",
+    "test": "colors filenames by git status without status letters",
+    "confirmed": "e197044eb839"
+  }
+]

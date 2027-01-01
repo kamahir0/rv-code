@@ -1497,6 +1497,7 @@ export function App() {
                 overviewOpen={overviewOpen}
                 openTabs={openTabs}
                 activeTab={activeEditorTab}
+                files={currentFiles}
                 viewedSet={viewedSet}
                 isPhone={isPhone}
                 isViewingDiff={isViewingDiff}

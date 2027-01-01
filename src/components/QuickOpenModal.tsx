@@ -18,6 +18,19 @@ function splitPath(path: string): { dir: string; name: string } {
   return { dir: path.slice(0, idx), name: path.slice(idx + 1) };
 }
 
+function statusNameClass(status: PrFile['status']): string {
+  switch (status) {
+    case 'added':
+      return 'dc-name-added';
+    case 'removed':
+      return 'dc-name-removed';
+    case 'renamed':
+      return 'dc-name-renamed';
+    default:
+      return 'dc-name-modified';
+  }
+}
+
 export function QuickOpenModal({
   open,
   files,
@@ -179,7 +192,7 @@ export function QuickOpenModal({
                     }}
                   >
                     <FileIcon filename={file.filename} size={15} />
-                    <span className="dc-quickopen-name">{name}</span>
+                    <span className={`dc-quickopen-name ${statusNameClass(file.status)}`}>{name}</span>
                     {dir && <span className="dc-quickopen-dir">{dir}</span>}
                     {viewed && (
                       <span className="dc-quickopen-viewed" aria-label="確認済み">
