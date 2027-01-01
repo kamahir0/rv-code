@@ -751,6 +751,7 @@ body.dc-is-resizing * {
 }
 
 .dc-folder-name {
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -983,6 +984,10 @@ body.dc-is-resizing * {
   min-width: 28px;
 }
 
+.dc-folder-toggle-btn .dc-chevron {
+  margin-top: 1px;
+}
+
 .dc-file-text {
   min-width: 0;
   flex: 1;
@@ -991,9 +996,17 @@ body.dc-is-resizing * {
   gap: 1px;
 }
 
+.dc-file-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .dc-file-name {
   font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1001,6 +1014,8 @@ body.dc-is-resizing * {
 
 .dc-file-dir {
   font-size: 10.5px;
+  line-height: 1.25;
+  padding-left: 19px;
   color: var(--vsc-description-fg);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2459,6 +2474,7 @@ body.dc-is-resizing * {
   font-style: normal;
   font-weight: normal;
   line-height: 1;
+  transform: translateY(1px);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color: var(--dc-seti-dark);

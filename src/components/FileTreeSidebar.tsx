@@ -227,11 +227,13 @@ export function FileTreeSidebar({
           className="dc-file-main-btn"
           onClick={() => onSelectFile(file.filename)}
         >
-          <FileIcon filename={file.filename} size={15} />
           <span className="dc-file-text">
-            {/* A/M/D/R 文字の代わりにファイル名テキストへ Git 変更種別色を付ける。 */}
-            {/* 経緯: color-filenames-by-git-status / テスト: colors filenames by git status without status letters */}
-            <span className={`dc-file-name ${statusNameClass(file.status)}`}>{name}</span>
+            <span className="dc-file-title-row">
+              <FileIcon filename={file.filename} size={15} />
+              {/* A/M/D/R 文字の代わりにファイル名テキストへ Git 変更種別色を付ける。 */}
+              {/* 経緯: color-filenames-by-git-status / テスト: colors filenames by git status without status letters */}
+              <span className={`dc-file-name ${statusNameClass(file.status)}`}>{name}</span>
+            </span>
             {showDir && dir && <span className="dc-file-dir">{dir}</span>}
           </span>
           <span className="dc-diff-stats tabular-nums" style={{ fontSize: 10.5, flexShrink: 0 }}>
