@@ -629,6 +629,42 @@ export async function setPullRequestFileViewedOnGitHub(
   );
 }
 
+const VIEWED_BATCH_CHUNK_SIZE = 20;
+
+export async function setPullRequestFilesViewedOnGitHub(
+  token: string,
+  pullRequestNodeId: string,
+  paths: string[],
+  isViewed: boolean,
+): Promise<void> {
+  const uniquePaths = [...new Set(paths.filter(Boolean))];
+  if (uniquePaths.length === 0) return;
+  if (uniquePaths.length === 1) {
+    await setPullRequestFileViewedOnGitHub(token, pullRequestNodeId, uniquePaths[0], isViewed);
+    return;
+  }
+
+  const field = isViewed ? 'markFileAsViewed' : 'unmarkFileAsViewed';
+  const opName = isViewed ? 'RvCodeBatchMarkFilesAsViewed' : 'RvCodeBatchUnmarkFilesAsViewed';
+
+  for (let offset = 0; offset < uniquePaths.length; offset += VIEWED_BATCH_CHUNK_SIZE) {
+    const chunk = uniquePaths.slice(offset, offset + VIEWED_BATCH_CHUNK_SIZE);
+    const varDefs = ['$pullRequestId: ID!', ...chunk.map((_, idx) => `$p${idx}: String!`)].join(', ');
+    const selections = chunk
+      .map(
+        (_, idx) =>
+          `f${idx}: ${field}(input: { pullRequestId: $pullRequestId, path: $p${idx} }) { pullRequest { id } }`,
+      )
+      .join('\n  ');
+    const mutation = `mutation ${opName}(${varDefs}) {\n  ${selections}\n}`;
+    const variables: Record<string, unknown> = { pullRequestId: pullRequestNodeId };
+    chunk.forEach((p, idx) => {
+      variables[`p${idx}`] = p;
+    });
+    await githubGraphql(token, mutation, variables);
+  }
+}
+
 export async function getCommitDetail(
   token: string,
   owner: string,

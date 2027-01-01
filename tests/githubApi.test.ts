@@ -8,6 +8,7 @@ import {
   mergePullRequest,
   parsePrInput,
   setPullRequestDraftState,
+  setPullRequestFilesViewedOnGitHub,
   setPullRequestFileViewedOnGitHub,
   updatePullRequestState,
 } from '../src/lib/githubApi';
@@ -317,5 +318,21 @@ describe('githubApi', () => {
     });
     expect(backToDraft).toEqual({ draft: true, pullRequestNodeId: 'PR_node_99' });
     expect(String(fetchSpy.mock.calls[2][1]?.body)).toContain('convertPullRequestToDraft');
+  });
+
+  test('batches multiple viewed file updates into a single aliased graphql mutation', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: { f0: { pullRequest: { id: 'PR_1' } }, f1: { pullRequest: { id: 'PR_1' } } } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await setPullRequestFilesViewedOnGitHub('tok', 'PR_1', ['src/a.ts', 'src/b.ts', 'src/a.ts'], true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(body.query).toContain('f0: markFileAsViewed');
+    expect(body.query).toContain('f1: markFileAsViewed');
+    expect(body.variables).toEqual({ pullRequestId: 'PR_1', p0: 'src/a.ts', p1: 'src/b.ts' });
   });
 });

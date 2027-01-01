@@ -32,7 +32,7 @@ import {
   mergePullRequest,
   searchPullRequests,
   setPullRequestDraftState,
-  setPullRequestFileViewedOnGitHub,
+  setPullRequestFilesViewedOnGitHub,
   submitPullRequestReview,
   updatePullRequestState,
 } from './lib/githubApi';
@@ -179,6 +179,9 @@ export function App() {
   const [inlineDraftTexts, setInlineDraftTexts] = useState<Record<string, string>>({});
   const editorContentRef = useRef<HTMLDivElement | null>(null);
   const fullFileCacheRef = useRef<Map<string, string>>(new Map());
+  const viewedSyncDisabledRef = useRef(false);
+  const viewedSyncToastShownRef = useRef(false);
+  const viewedSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const drawerRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
     active: boolean;
@@ -499,6 +502,9 @@ export function App() {
     setSelectedExtensions([]);
     setInlineDraftTexts({});
     fullFileCacheRef.current.clear();
+    viewedSyncDisabledRef.current = false;
+    viewedSyncToastShownRef.current = false;
+    viewedSyncQueueRef.current = Promise.resolve();
     setCachedPrCount(0);
     setSidebarOpen(false);
     showToast('ログアウトしました');
@@ -513,6 +519,27 @@ export function App() {
     setSelectedRepo({ owner, repo });
   }, []);
 
+  const notifyViewedSyncFailure = useCallback(
+    (err: unknown) => {
+      console.warn('[RVCode] GitHub Viewed sync failed:', err);
+      const msg = err instanceof Error ? err.message : '';
+      const isPermanent =
+        /401|403|not accessible|forbidden|permission/i.test(msg) ||
+        (typeof err === 'object' &&
+          err !== null &&
+          'status' in err &&
+          ((err as { status?: number }).status === 401 || (err as { status?: number }).status === 403));
+      if (isPermanent) {
+        viewedSyncDisabledRef.current = true;
+      }
+      if (!viewedSyncToastShownRef.current) {
+        viewedSyncToastShownRef.current = true;
+        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
+      }
+    },
+    [showToast],
+  );
+
   // 実 GitHub PR の Viewed 状態を GraphQL でバックグラウンド同期する（失敗時はローカル維持＋通知）。
   // 経緯: github-pr-sync-commits-actions / テスト: falls back to local viewed state when graphql fails
   useEffect(() => {
@@ -520,6 +547,7 @@ export function App() {
       setPrNodeEntry(null);
       return;
     }
+    if (viewedSyncDisabledRef.current) return;
     let cancelled = false;
     const scope = viewedScopeKey(
       activePr.owner,
@@ -553,15 +581,15 @@ export function App() {
           return merged;
         });
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
         setPrNodeEntry(null);
-        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
+        notifyViewedSyncFailure(err);
       });
     return () => {
       cancelled = true;
     };
-  }, [activePr?.headSha, activePr?.isDemo, activePr?.number, activePr?.owner, activePr?.repo, isOffline, session?.token, showToast]);
+  }, [activePr?.headSha, activePr?.isDemo, activePr?.number, activePr?.owner, activePr?.repo, isOffline, notifyViewedSyncFailure, session?.token]);
 
   // Stacked PRs 検出用に同一リポジトリの Open PR 一覧をバックグラウンド取得（失敗時は無視）。
   useEffect(() => {
@@ -726,16 +754,29 @@ export function App() {
 
   const syncViewedToGitHub = useCallback(
     (filenames: string[], isViewed: boolean) => {
-      if (!activePr || activePr.isDemo || !session?.token || isOffline || !prNodeId) return;
-      void Promise.all(
-        filenames.map((filename) =>
-          setPullRequestFileViewedOnGitHub(session.token!, prNodeId, filename, isViewed),
-        ),
-      ).catch(() => {
-        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
-      });
+      if (
+        !activePr ||
+        activePr.isDemo ||
+        activeCommit ||
+        !session?.token ||
+        isOffline ||
+        !prNodeId ||
+        viewedSyncDisabledRef.current
+      ) {
+        return;
+      }
+      const token = session.token;
+      const nodeId = prNodeId;
+      viewedSyncQueueRef.current = viewedSyncQueueRef.current
+        .then(() => {
+          if (viewedSyncDisabledRef.current) return;
+          return setPullRequestFilesViewedOnGitHub(token, nodeId, filenames, isViewed);
+        })
+        .catch((err) => {
+          notifyViewedSyncFailure(err);
+        });
     },
-    [activePr, isOffline, prNodeId, session?.token, showToast],
+    [activeCommit, activePr, isOffline, notifyViewedSyncFailure, prNodeId, session?.token],
   );
 
   const setFileViewed = useCallback(
