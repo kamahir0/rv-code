@@ -2349,6 +2349,14 @@ body.dc-is-resizing * {
   transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
 }
 
+.dc-toast-detail {
+  margin-top: 4px;
+  font-size: 11px;
+  font-family: var(--dc-font-mono);
+  color: var(--vsc-description-fg);
+  word-break: break-word;
+}
+
 @starting-style {
   .dc-toast {
     opacity: 0;

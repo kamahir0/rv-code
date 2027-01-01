@@ -505,13 +505,21 @@ export async function githubGraphql<T>(
   }
 
   if (!res.ok) {
+    let apiMessage = '';
+    try {
+      const errBody = (await res.json()) as { message?: string };
+      if (typeof errBody?.message === 'string') apiMessage = errBody.message;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    const suffix = apiMessage ? `: ${apiMessage}` : '';
     if (res.status === 401) {
-      throw new GitHubApiError('GraphQL 認証に失敗しました。', 'auth', 401);
+      throw new GitHubApiError(`GraphQL 認証に失敗しました (401)${suffix}`, 'auth', 401);
     }
     if (res.status === 403 || res.status === 429) {
-      throw new GitHubApiError(`GraphQL 権限またはレート制限エラー (${res.status})`, 'rate-limit', res.status);
+      throw new GitHubApiError(`GraphQL 権限またはレート制限エラー (${res.status})${suffix}`, 'rate-limit', res.status);
     }
-    throw new GitHubApiError(`GitHub GraphQL エラー (${res.status})`, 'api', res.status);
+    throw new GitHubApiError(`GitHub GraphQL エラー (${res.status})${suffix}`, 'api', res.status);
   }
 
   const payload = (await res.json()) as {

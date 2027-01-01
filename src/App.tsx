@@ -194,15 +194,16 @@ export function App() {
     prevTime: number;
     pointerId: number;
   } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; detail?: string } | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((message: string, detail?: string) => {
+    setToast({ message, detail });
   }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2600);
+    const ms = toast.detail ? 7000 : 2600;
+    const t = window.setTimeout(() => setToast(null), ms);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -534,7 +535,8 @@ export function App() {
       }
       if (!viewedSyncToastShownRef.current) {
         viewedSyncToastShownRef.current = true;
-        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました');
+        const detail = msg ? msg.slice(0, 160) : undefined;
+        showToast('GitHub Viewed 同期に失敗したためローカルに保存しました', detail);
       }
     },
     [showToast],
@@ -1988,7 +1990,8 @@ export function App() {
 
       {toast && (
         <div className="dc-toast" role="status" aria-live="polite">
-          {toast}
+          <div>{toast.message}</div>
+          {toast.detail && <div className="dc-toast-detail">{toast.detail}</div>}
         </div>
       )}
     </div>
