@@ -18,7 +18,13 @@
   color: var(--vsc-editor-fg);
 }
 
-@media (display-mode: standalone) {
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .dc-shell {
+    position: relative;
+    inset: auto;
+    height: 100vh;
+  }
+
   .dc-shell::before {
     content: '';
     position: fixed;
@@ -395,7 +401,7 @@ body.dc-is-resizing * {
 }
 
 .dc-sidebar-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.56);
   z-index: 38;
@@ -410,8 +416,8 @@ body.dc-is-resizing * {
 }
 
 .dc-sidebar.is-drawer {
-  position: fixed;
-  top: calc(var(--dc-titlebar-h) + var(--dc-safe-top));
+  position: absolute;
+  top: 0;
   bottom: 0;
   left: 0;
   width: min(320px, 86vw);
@@ -428,10 +434,6 @@ body.dc-is-resizing * {
   .dc-sidebar.is-drawer {
     transform: translateX(-100%);
   }
-}
-
-.dc-shell.is-phone .dc-sidebar.is-drawer {
-  bottom: calc(var(--dc-bottomnav-h) + var(--dc-safe-bottom));
 }
 
 .dc-chevron {
@@ -2380,9 +2382,10 @@ body.dc-is-resizing * {
 }
 
 .dc-shell.is-phone {
-  --dc-titlebar-h: 42px;
-  --dc-tabbar-h: 36px;
+  --dc-titlebar-h: 36px;
+  --dc-tabbar-h: 34px;
   --dc-commute-h: 44px;
+  --dc-bottomnav-h: 44px;
 }
 
 .dc-shell.is-phone .dc-activitybar {
@@ -2410,7 +2413,7 @@ body.dc-is-resizing * {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 48px;
+  min-height: 44px;
   color: var(--vsc-activitybar-inactive-fg);
   font-size: 10px;
   font-weight: 500;
