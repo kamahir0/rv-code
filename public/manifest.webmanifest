@@ -1,7 +1,7 @@
 {
   "name": "RVCode \u2014 PR Reviewer",
   "short_name": "RVCode",
-  "description": "VS Code-grade PR review workbench for Xiaomi Pad 7 and Android devices",
+  "description": "Review GitHub pull requests with VS Code-style diffs, syntax highlighting, and themes.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

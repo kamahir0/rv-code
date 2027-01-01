@@ -52,7 +52,7 @@ export function CommuteNavBar({
       : '確認済みにする';
 
   return (
-    <div className="dc-commute-bar" role="toolbar" aria-label="移動中レビュー操作">
+    <div className="dc-commute-bar" role="toolbar" aria-label="レビュー操作">
       <div className="dc-commute-group">
         <button
           type="button"

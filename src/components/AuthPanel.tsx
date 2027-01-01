@@ -310,7 +310,7 @@ export function AuthPanel({
           <h1 className="dc-welcome-title">RVCode</h1>
         </div>
         <p className="dc-welcome-sub">
-          AI が作った Pull Request を、Xiaomi Pad 7 や Android 端末でも PC の VS Code と同じ配色・視認性でレビューするための専用ワークベンチ。
+          GitHub の Pull Request を、VS Code に近い見やすさでレビュー。
         </p>
       </div>
 

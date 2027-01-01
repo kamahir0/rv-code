@@ -478,7 +478,7 @@ describe('DiffCode app', () => {
     expect(screen.getByRole('button', { name: '次のハンクへ' })).toBeDisabled();
 
     // Mark all 6 files viewed via CommuteNavBar
-    const toolbar = screen.getByRole('toolbar', { name: '移動中レビュー操作' });
+    const toolbar = screen.getByRole('toolbar', { name: 'レビュー操作' });
     for (let i = 0; i < 6; i++) {
       fireEvent.click(
         within(toolbar).getByRole('button', { name: /確認済みにして次のファイルへ|確認済みにする/ }),
