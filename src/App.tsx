@@ -27,6 +27,7 @@ import {
   getCurrentUser,
   getFileContentAtRef,
   getPullRequestDetail,
+  GitHubApiError,
   listRepoPullRequests,
   listUserRepos,
   mergePullRequest,
@@ -132,6 +133,7 @@ export function App() {
   const [repos, setRepos] = useState<GitHubRepoSummary[]>([]);
   const [prListLoading, setPrListLoading] = useState(false);
   const [prListError, setPrListError] = useState<string | null>(null);
+  const [prListAuthError, setPrListAuthError] = useState(false);
 
   const [activePr, setActivePr] = useState<PrDetail | null>(null);
   const [prLoading, setPrLoading] = useState(false);
@@ -182,6 +184,7 @@ export function App() {
   const viewedSyncDisabledOwnersRef = useRef<Set<string>>(new Set());
   const viewedSyncToastOwnersRef = useRef<Set<string>>(new Set());
   const viewedSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const oauthRefreshPromiseRef = useRef<Promise<string | null> | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
     active: boolean;
@@ -355,6 +358,41 @@ export function App() {
     [isDrawer],
   );
 
+  const refreshOAuthToken = useCallback(
+    async (staleToken: string): Promise<string | null> => {
+      if (!session || session.mode !== 'oauth') return null;
+      if (oauthRefreshPromiseRef.current) return oauthRefreshPromiseRef.current;
+      const promise = (async () => {
+        try {
+          const res = await fetch('/api/auth/refresh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ currentToken: staleToken }),
+          });
+          if (!res.ok) return null;
+          const data = (await res.json()) as { authenticated?: boolean; token?: string };
+          if (!data?.authenticated || !data.token) return null;
+          const next: AuthSession = {
+            ...session,
+            token: data.token,
+            createdAt: new Date().toISOString(),
+          };
+          setSession(next);
+          saveAuthSession(next);
+          setPrListAuthError(false);
+          return data.token;
+        } catch {
+          return null;
+        } finally {
+          oauthRefreshPromiseRef.current = null;
+        }
+      })();
+      oauthRefreshPromiseRef.current = promise;
+      return promise;
+    },
+    [session],
+  );
+
   const loadPrByRef = useCallback(
     async (owner: string, repo: string, number: number) => {
       if (session?.mode === 'demo') {
@@ -376,13 +414,33 @@ export function App() {
       const cacheKey = prBaseKey(owner, repo, number);
       setPrLoading(true);
       setPrListError(null);
+      setPrListAuthError(false);
       try {
-        const detail = await getPullRequestDetail(session.token, owner, repo, number);
+        let detail: PrDetail;
+        try {
+          detail = await getPullRequestDetail(session.token, owner, repo, number);
+        } catch (firstErr) {
+          if (
+            firstErr instanceof GitHubApiError &&
+            firstErr.kind === 'auth' &&
+            session.mode === 'oauth'
+          ) {
+            const refreshedToken = await refreshOAuthToken(session.token);
+            if (refreshedToken) {
+              detail = await getPullRequestDetail(refreshedToken, owner, repo, number);
+            } else {
+              throw firstErr;
+            }
+          } else {
+            throw firstErr;
+          }
+        }
         saveCachedPr(detail);
         setCachedPrCount(listCachedPrKeys().length);
         await openPrDetail(detail);
       } catch (err) {
-        const cached = loadCachedPr(cacheKey);
+        const isAuthErr = err instanceof GitHubApiError && err.kind === 'auth';
+        const cached = !isAuthErr ? loadCachedPr(cacheKey) : null;
         if (cached) {
           setIsOffline(true);
           await openPrDetail(cached);
@@ -390,13 +448,14 @@ export function App() {
         } else {
           const msg = err instanceof Error ? err.message : 'PR の読み込みに失敗しました。';
           setPrListError(msg);
+          setPrListAuthError(isAuthErr);
           showToast(msg);
         }
       } finally {
         setPrLoading(false);
       }
     },
-    [openPrDetail, prs, session, showToast],
+    [openPrDetail, prs, refreshOAuthToken, session, showToast],
   );
 
   const refreshPrList = useCallback(async () => {
@@ -404,28 +463,49 @@ export function App() {
     if (session.mode === 'demo') {
       setPrs(DEMO_PRS.map(demoToSummary));
       setPrListError(null);
+      setPrListAuthError(false);
       return;
     }
     if (!session.token) return;
     setPrListLoading(true);
     setPrListError(null);
-    try {
+    setPrListAuthError(false);
+    const fetchWithToken = async (tok: string) => {
       if (selectedRepo) {
-        const list = await listRepoPullRequests(session.token, selectedRepo.owner, selectedRepo.repo);
+        const list = await listRepoPullRequests(tok, selectedRepo.owner, selectedRepo.repo);
         setPrs(list);
       } else if (queue === 'repo') {
-        const repoList = await listUserRepos(session.token);
+        const repoList = await listUserRepos(tok);
         setRepos(repoList);
       } else {
-        const list = await searchPullRequests(session.token, session.user.login, queue);
+        const list = await searchPullRequests(tok, session.user.login, queue);
         setPrs(list);
+      }
+    };
+    try {
+      try {
+        await fetchWithToken(session.token);
+      } catch (firstErr) {
+        if (
+          firstErr instanceof GitHubApiError &&
+          firstErr.kind === 'auth' &&
+          session.mode === 'oauth'
+        ) {
+          const refreshedToken = await refreshOAuthToken(session.token);
+          if (refreshedToken) {
+            await fetchWithToken(refreshedToken);
+            return;
+          }
+        }
+        throw firstErr;
       }
     } catch (err) {
       setPrListError(err instanceof Error ? err.message : 'PR 一覧の取得に失敗しました。');
+      setPrListAuthError(err instanceof GitHubApiError && err.kind === 'auth');
     } finally {
       setPrListLoading(false);
     }
-  }, [queue, selectedRepo, session]);
+  }, [queue, refreshOAuthToken, selectedRepo, session]);
 
   // Load PR list automatically when session, queue, or selectedRepo changes
   useEffect(() => {
@@ -1667,6 +1747,17 @@ export function App() {
                 onClearSelectedRepo={() => setSelectedRepo(null)}
                 onSelectPr={(owner, repo, number) => void loadPrByRef(owner, repo, number)}
                 onRefresh={() => void refreshPrList()}
+                onRelogin={
+                  prListAuthError
+                    ? () => {
+                        if (session?.mode === 'oauth' && serverConfig.oauthWebEnabled) {
+                          window.location.href = '/api/auth/github/login';
+                        } else {
+                          void handleLogout();
+                        }
+                      }
+                    : undefined
+                }
                 onCloseDrawer={() => setSidebarOpen(false)}
               />
             )}

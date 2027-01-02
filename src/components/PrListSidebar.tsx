@@ -19,6 +19,7 @@ interface PrListSidebarProps {
   onClearSelectedRepo: () => void;
   onSelectPr: (owner: string, repo: string, number: number) => void;
   onRefresh: () => void;
+  onRelogin?: () => void;
   onCloseDrawer: () => void;
 }
 
@@ -44,6 +45,7 @@ export function PrListSidebar({
   onClearSelectedRepo,
   onSelectPr,
   onRefresh,
+  onRelogin,
   onCloseDrawer,
 }: PrListSidebarProps) {
   const [quickInput, setQuickInput] = useState('');
@@ -206,9 +208,16 @@ export function PrListSidebar({
           <div style={{ padding: 10 }}>
             <div className="dc-error-banner" role="alert">
               <span>{error}</span>
-              <button type="button" className="dc-btn-secondary" onClick={onRefresh}>
-                再試行
-              </button>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {onRelogin && (
+                  <button type="button" className="dc-btn-primary" onClick={onRelogin}>
+                    再ログイン
+                  </button>
+                )}
+                <button type="button" className="dc-btn-secondary" onClick={onRefresh}>
+                  再試行
+                </button>
+              </div>
             </div>
           </div>
         )}

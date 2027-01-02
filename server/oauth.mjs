@@ -2,8 +2,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 
 const STATE_COOKIE = 'dc_oauth_state';
 const SESSION_COOKIE = 'dc_gh_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
+const REFRESH_LEEWAY_MS = 5 * 60 * 1000;
 
 function parseCookies(cookieHeader = '') {
   const out = {};
@@ -216,9 +217,17 @@ export function createOAuthHandler(options = {}) {
       }
 
       const nowMs = now();
+      const tokenExpiresAt =
+        typeof tokenJson.expires_in === 'number' && tokenJson.expires_in > 0
+          ? nowMs + tokenJson.expires_in * 1000
+          : undefined;
       const sealed = sealSession(
         {
           token: tokenJson.access_token,
+          ...(typeof tokenJson.refresh_token === 'string' && tokenJson.refresh_token
+            ? { refreshToken: tokenJson.refresh_token }
+            : {}),
+          ...(tokenExpiresAt ? { tokenExpiresAt } : {}),
           createdAt: new Date(nowMs).toISOString(),
           exp: nowMs + SESSION_TTL_MS,
         },
@@ -237,16 +246,125 @@ export function createOAuthHandler(options = {}) {
       return true;
     }
 
+    async function refreshSessionToken(session) {
+      if (!oauthWebEnabled || !session?.refreshToken) return null;
+      const refreshRes = await fetchImpl('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'refresh_token',
+          refresh_token: session.refreshToken,
+        }),
+      });
+      const refreshJson = await parseUpstreamJson(refreshRes);
+      if (!refreshRes.ok || !refreshJson?.access_token) return null;
+      const nowMs = now();
+      const nextPayload = {
+        token: refreshJson.access_token,
+        refreshToken:
+          typeof refreshJson.refresh_token === 'string' && refreshJson.refresh_token
+            ? refreshJson.refresh_token
+            : session.refreshToken,
+        ...(typeof refreshJson.expires_in === 'number' && refreshJson.expires_in > 0
+          ? { tokenExpiresAt: nowMs + refreshJson.expires_in * 1000 }
+          : {}),
+        createdAt: new Date(nowMs).toISOString(),
+        exp: nowMs + SESSION_TTL_MS,
+      };
+      return {
+        payload: nextPayload,
+        sealed: sealSession(nextPayload, sessionSecret),
+      };
+    }
+
     if (pathname === '/api/auth/session' && req.method === 'GET') {
       const cookies = parseCookies(req.headers.cookie);
       // メモリ Map に依存せず、AES-256-GCM 暗号化 Cookie から別インスタンスでもセッションを復元する。
       // 経緯: vercel-oauth-encrypted-cookie / テスト: restores oauth session across separate handler instances via encrypted cookie
-      const session = unsealSession(cookies[SESSION_COOKIE], sessionSecret, now());
+      const nowMs = now();
+      const session = unsealSession(cookies[SESSION_COOKIE], sessionSecret, nowMs);
       if (!session) {
         sendJson(res, 401, { authenticated: false });
         return true;
       }
+      if (
+        session.refreshToken &&
+        typeof session.tokenExpiresAt === 'number' &&
+        session.tokenExpiresAt - nowMs < REFRESH_LEEWAY_MS
+      ) {
+        const refreshed = await refreshSessionToken(session);
+        if (refreshed) {
+          sendJson(
+            res,
+            200,
+            {
+              authenticated: true,
+              token: refreshed.payload.token,
+              createdAt: refreshed.payload.createdAt,
+            },
+            {
+              'Set-Cookie': formatCookie(SESSION_COOKIE, refreshed.sealed, {
+                maxAge: SESSION_TTL_SECONDS,
+                secure,
+              }),
+            },
+          );
+          return true;
+        }
+      }
       sendJson(res, 200, { authenticated: true, token: session.token, createdAt: session.createdAt });
+      return true;
+    }
+
+    if (pathname === '/api/auth/refresh' && req.method === 'POST') {
+      const cookies = parseCookies(req.headers.cookie);
+      const session = unsealSession(cookies[SESSION_COOKIE], sessionSecret, now());
+      if (!session) {
+        sendJson(res, 401, { authenticated: false, error: 'Session expired.' });
+        return true;
+      }
+      let body = {};
+      try {
+        body = (await readJsonBody(req)) ?? {};
+      } catch {
+        body = {};
+      }
+      const currentToken = typeof body?.currentToken === 'string' ? body.currentToken : '';
+      if (currentToken && session.token !== currentToken) {
+        sendJson(res, 200, {
+          authenticated: true,
+          token: session.token,
+          createdAt: session.createdAt,
+          refreshed: true,
+        });
+        return true;
+      }
+      const refreshed = await refreshSessionToken(session);
+      if (!refreshed) {
+        sendJson(res, 401, { authenticated: false, error: 'Token refresh failed.' });
+        return true;
+      }
+      sendJson(
+        res,
+        200,
+        {
+          authenticated: true,
+          token: refreshed.payload.token,
+          createdAt: refreshed.payload.createdAt,
+          refreshed: true,
+        },
+        {
+          'Set-Cookie': formatCookie(SESSION_COOKIE, refreshed.sealed, {
+            maxAge: SESSION_TTL_SECONDS,
+            secure,
+          }),
+        },
+      );
       return true;
     }
 

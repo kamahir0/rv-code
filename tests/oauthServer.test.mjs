@@ -251,3 +251,84 @@ test('returns public oauth client id in auth config without secrets', async () =
     oauthClientId: null,
   });
 });
+
+test('refreshes expiring oauth token via refresh_token and syncs newer cookie token', async () => {
+  let fixedNow = 1_750_000_000_000;
+  let callIndex = 0;
+  const handler = createOAuthHandler({
+    clientId: 'cid_test',
+    clientSecret: 'csecret_test',
+    sessionSecret: 'ssecret_test',
+    now: () => fixedNow,
+    fetchImpl: async (_url, init) => {
+      callIndex++;
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (callIndex === 1) {
+        return new Response(
+          JSON.stringify({
+            access_token: 'ghu_first',
+            refresh_token: 'ghr_first',
+            expires_in: 28800,
+          }),
+          { status: 200 },
+        );
+      }
+      assert.equal(body.grant_type, 'refresh_token');
+      assert.equal(body.refresh_token, 'ghr_first');
+      return new Response(
+        JSON.stringify({
+          access_token: 'ghu_second',
+          refresh_token: 'ghr_second',
+          expires_in: 28800,
+        }),
+        { status: 200 },
+      );
+    },
+  });
+
+  // 1. Callback seals token + refreshToken
+  const cbRes = createMockRes();
+  await handler(
+    {
+      method: 'GET',
+      headers: { cookie: 'dc_oauth_state=st1', 'x-forwarded-proto': 'https' },
+    },
+    cbRes,
+    new URL('https://rv-code.vercel.app/api/auth/github/callback?code=c1&state=st1'),
+  );
+  assert.equal(cbRes.status, 302);
+  const cookies = Array.isArray(cbRes.headers['Set-Cookie']) ? cbRes.headers['Set-Cookie'] : [];
+  const sessionCookie = cookies.find((c) => c.startsWith('dc_gh_session='))?.split(';')[0] ?? '';
+  assert.ok(sessionCookie);
+
+  // 2. POST /api/auth/refresh with stale client token returns cookie token without hitting GitHub
+  const syncRes = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { cookie: sessionCookie, 'x-forwarded-proto': 'https' },
+      body: { currentToken: 'ghu_older_tab' },
+    },
+    syncRes,
+    new URL('https://rv-code.vercel.app/api/auth/refresh'),
+  );
+  assert.equal(syncRes.status, 200);
+  assert.equal(JSON.parse(syncRes.body).token, 'ghu_first');
+  assert.equal(callIndex, 1);
+
+  // 3. POST /api/auth/refresh with matching currentToken refreshes via GitHub refresh_token
+  fixedNow += 28_700_000;
+  const refRes = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { cookie: sessionCookie, 'x-forwarded-proto': 'https' },
+      body: { currentToken: 'ghu_first' },
+    },
+    refRes,
+    new URL('https://rv-code.vercel.app/api/auth/refresh'),
+  );
+  assert.equal(refRes.status, 200);
+  assert.equal(JSON.parse(refRes.body).token, 'ghu_second');
+  assert.equal(callIndex, 2);
+});
